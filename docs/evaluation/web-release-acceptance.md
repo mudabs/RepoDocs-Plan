@@ -49,7 +49,7 @@ workspace after its outputs were removed (the IR records absolute source paths, 
 - The deterministic EventShare overview is a single-level fan-out of 15 nodes; Fit makes labels small, so the viewer starts at a readable 60 % and needs panning.
 - Signing out hides saved projects from new sessions (ADR-040); the owner chose to keep this and document it.
 - A context-window refusal at submission is reported as `invalid-request` (422); only the preview carries `context-window` as a code.
-- The external-provider run (OpenAI `gpt-6 Sol`) has not been performed: no API key is configured and no spend cap or price profile was given.
+- External runs with OpenAI `gpt-5-mini` and `gpt-5.4` (free shared-traffic pool, $10 project budget) were made through the CLI on DigitalBoneBox, Flaskr and EventShare on `414d00f8`. Every run completed; 24 of 25 proposed connections are true against the cited source (see `architecture-discovery/REPORT.md`). `gpt-6 Sol` was not run. The web walkthrough with an OpenAI key is left to the owner, because the key is entered in the browser.
 - The first EventShare preflight failure (92,643 byte-bound input tokens against a 32,768-token window) is fixed by #112: the context is fitted to the model's input allowance and disclosed. With the default 16,000-token output reserve only 4 of 230 candidate files fit and the storage layer is not covered. The byte bound is conservative: the fitted request measured 15,371 byte-bound tokens but the model reported 3,210 input tokens.
 - During a run the progress card claimed no model request was made while one was in flight; fixed by #114.
 

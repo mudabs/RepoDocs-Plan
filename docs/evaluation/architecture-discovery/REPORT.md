@@ -4,7 +4,7 @@ Epic #47, issue #54. Date: 2026-11-17, with a current-engine deterministic re-me
 
 ## Status in one paragraph
 
-The evaluation workflow, the scoring harness, the expected sets, and a reproducible demonstration on two real repositories are finished. Two **historical live smoke-test observations** with `qwen2.5-coder:1.5b` on a remote Ollama endpoint were saved earlier and are summarized below and in [`historical-live-results.json`](historical-live-results.json). They are not new runs, they used different engine revisions, and they are not verification of the current head. Both ended `partial`, and the model's architecture quality is **not accepted**: Flaskr scored component precision 0.3333, component recall 0.2, and connection recall 0; DigitalBoneBox showed unsupported endpoint labels and backend files under a UI component. The question the issue asks (does AI-assisted discovery give users the architecture understanding they expected?) is therefore **not settled**: no other model was run and no human review verdicts existed at that time (the 2026-11-28 local `qwen2.5-coder:7b` run and its hand review are recorded below). The scripted reference replay numbers answer from the expected set and say nothing about model quality. Deterministic mode, measured for real, produces no application components for either repository. The owner go/no-go decision is pending and is not made here.
+The evaluation workflow, the scoring harness, the expected sets, and a reproducible demonstration on two real repositories are finished. Two **historical live smoke-test observations** with `qwen2.5-coder:1.5b` on a remote Ollama endpoint were saved earlier and are summarized below and in [`historical-live-results.json`](historical-live-results.json). They are not new runs, they used different engine revisions, and they are not verification of the current head. Both ended `partial`, and the model's architecture quality is **not accepted**: Flaskr scored component precision 0.3333, component recall 0.2, and connection recall 0; DigitalBoneBox showed unsupported endpoint labels and backend files under a UI component. The question the issue asks (does AI-assisted discovery give users the architecture understanding they expected?) is therefore **not settled**: no other model was run and no human review verdicts existed at that time (the 2026-11-28 local `qwen2.5-coder:7b` run and its hand review are recorded below). The scripted reference replay numbers answer from the expected set and say nothing about model quality. Deterministic mode, measured for real, produces no application components for either repository. The owner go/no-go decision is pending and is not made here. The 2026-11-28 external run with OpenAI gpt-5-mini and gpt-5.4 is recorded below.
 
 ## Current-engine re-measurement (2026-11-27)
 
@@ -97,21 +97,49 @@ Both views render with the pinned Mermaid renderer ([`flaskr-qwen7b.png`](screen
 - Partial views on both subjects, wrong labels on all connections, a file assigned to two components, and six model outputs rejected by validation.
 - Line-ending dependent evidence hashes (above).
 
+## External model run: OpenAI gpt-5-mini and gpt-5.4 (2026-11-28)
+
+Engine `main` at `414d00f8`, installed from the wheel, at default budgets. The limits are in [`live-settings-openai.json`](live-settings-openai.json): a 128,000-token window declared by the operator, 8,000 output tokens, and at most 6 requests and 400,000 total tokens per run. The owner approved sending redacted excerpts of the three public repositories. The runs used OpenAI's free shared-traffic pool under a $10 project budget. Raw results and hand verdicts: [`current-engine-openai.json`](current-engine-openai.json).
+
+| Subject | Model (served snapshot) | Components P / R | Connections (scorer) | Hand review of connections | Tokens in / out (reasoning), time |
+|---|---|---|---|---|---|
+| Flaskr | gpt-5-mini (`2025-08-07`) | 0.80 / 0.80 | 5 of 8 expected, precision 0.56 | 8 of 9 true, 1 wrong | 6,597 / 3,515 (1,920), 36 s |
+| Flaskr | gpt-5.4 (`2026-03-05`) | 0.50 / 0.40 | 0 of 8 | 4 of 4 true, one coarse "web application" component | 6,597 / 749 (0), 8 s |
+| DigitalBoneBox | gpt-5-mini | 0.57 / 1.00 | 0 of 4 (overlapping members could not be mapped) | 5 of 5 true | 15,720 / 4,419 (2,304), 39 s |
+| DigitalBoneBox | gpt-5.4 | 1.00 / 0.75 | 1 of 4 | 1 of 1 true | 15,720 / 1,425 (0), 15 s |
+| EventShare (no expected set) | gpt-5-mini | n/a | n/a | 4 of 4 true, 2 cite README instead of code | 20,647 / 4,874, 45 s |
+| EventShare | gpt-5.4 | n/a | n/a | 2 of 2 true, one cites call sites but not `api.ts` | 20,647 / 991, 11 s |
+
+Every run completed in one generation request plus one token-count request, validated (exit 0) and resolved every citation at the pinned commit. Together the six runs used about 86,000 input and 16,000 output tokens.
+
+What the hand review found:
+
+- **The hosted models produce real, evidence-backed relationships.** 24 of 25 proposed connections are true against the cited source, compared with 2 of 4 for the local 7B, none of them expected ones.
+- **gpt-5-mini is the stronger default on these repositories.** It finds more of the architecture: Flaskr's blueprints, templates and static assets; DigitalBoneBox's scenes and image-catalog routers, data files and migration tooling; EventShare's R2 storage and in-process media processing. It used about 2,000 reasoning tokens per run. gpt-5.4 ran with no reasoning at its default effort and answered more coarsely.
+- **Gaps that remain:**
+  - Application wiring was missed by the model that found everything else: Flaskr's app factory, and DigitalBoneBox's web client to API call.
+  - Some citations point at README prose or at a call site rather than the line that proves the claim.
+  - The automatic scorer undercounts when component members overlap: DigitalBoneBox gpt-5-mini scored 0 connections although all five are true.
+- This is one run per subject and model. It separates "the approach" from "a small local model", but does not measure run-to-run variance.
+
 ## Owner decision required
 
 Pending. Nothing in this report is a go/no-go, and the owner records the decision on #54.
 
-**Recommendation (not a decision): no-go for accepting this local configuration as the architecture-discovery experience.** Reasons:
+**Recommendation (not a decision):**
 
-- Connection recall is 0 on both subjects. The engine's own checks flagged every connection, and the hand review found two of four relationships supported, none of them an expected cross-component relationship.
-- Component recall is 0.25 and 0.40 even with the reduced context, and the core application parts (DigitalBoneBox web client and scenes, Flaskr authentication and blog) were missed.
-- On this machine the model only completed with context cut well below the design, and requests still hit the 300 s limit.
+- **Go for AI-assisted discovery with a capable hosted model, presented as it is now:** proposed and unverified, evidence-linked, with coverage shown.
+  - gpt-5-mini is the suggested default. On three real repositories it proposed mostly true relationships with resolving citations.
+  - These are still proposals, not verified architecture: one relationship was wrong, and wiring between components is often missed.
+- **No-go for small local models** (7B and below) as the default experience. Connection recall was 0, results were partial, and runs needed reduced context and hit the 300 s request limit on this CPU.
 
-What is not established: whether the approach works with a stronger model or uncontended hardware. Narrow follow-ups, each needing an owner choice:
+Narrow follow-ups before widening scope:
 
-1. One external-model run on the same two pinned subjects at default budgets. This needs consent to send redacted excerpts of both public repositories, a key and an approved spend cap. It is the cheapest way to separate "this small local model on this CPU" from "the approach".
-2. Or rerun `qwen2.5-coder:7b` (or `qwen3:8b`) on uncontended hardware with a GPU at default budgets, which needs a per-request timeout above 300 s. That is an engine change for its own issue.
-3. Separately, file an issue for the line-ending evidence-hash defect.
+1. Prompt or schema guidance so the model reports application wiring: factories, routers mounting, client-to-API calls.
+2. Prefer code citations over README prose for a relationship.
+3. Make the scorer map overlapping members, so the automatic numbers match the hand review.
+4. Measure run-to-run variance with three runs per subject.
+5. File the line-ending evidence-hash defect as its own issue.
 
 Do not expand scope (more analyzers, more providers, viewer features) until one of these produces supported cross-component relationships. Structural validity, rendering and green CI are not evidence of usefulness.
 
@@ -120,7 +148,7 @@ Commands (from the repository root, with both sources cloned at the pinned revis
 ```bash
 python docs/evaluation/architecture-discovery/run_benchmark.py --subject flaskr --source flask --work eval --provider ollama --model qwen2.5-coder:7b --ai-settings docs/evaluation/architecture-discovery/live-settings-ollama-cpu.json
 python docs/evaluation/architecture-discovery/run_benchmark.py --subject digitalbonebox --source DigitalBoneBox --work eval --provider ollama --model qwen2.5-coder:7b --ai-settings docs/evaluation/architecture-discovery/live-settings-ollama-cpu.json
-# External: --provider anthropic --model <model> --consent-external --ai-settings <file with ai.limits.max_cost_usd and ai.prices>
+python docs/evaluation/architecture-discovery/run_benchmark.py --subject flaskr --source flask --work eval --provider openai --model gpt-5-mini --consent-external --ai-settings docs/evaluation/architecture-discovery/live-settings-openai.json  # needs OPENAI_API_KEY
 ```
 
 ## Subjects
