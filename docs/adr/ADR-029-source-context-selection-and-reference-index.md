@@ -92,3 +92,11 @@ Consent (`ai.source_excerpts_consent`, `SOURCE_POLICY_VERSION`), disclosure ceil
   reserved output fits 32,768. 4 of 230 candidate files are included (README, `pom.xml`, one backend service, one
   frontend component); the storage layer is not covered. A smaller output reserve (`--request-output-tokens`) leaves
   more room for source; the default reserve is unchanged here.
+- Follow-up room (#77 walkthrough): with a fitted total, the first round fills at most 75 % of it
+  (`FITTED_INITIAL_SHARE`), so files the model asks for in later rounds can still be served. Before, the first round
+  used the whole total, every requested file was refused as `budget-exhausted` and discovery ended `no-progress`.
+  Fitting measures a completely filled total, the largest request a later round can grow to.
+- Per-model windows (#77 walkthrough): `repodocs-web --model PROVIDER:NAME=WINDOW` gives an offered model its own
+  context window. Picking that model writes its limits into the workspace before preview and before a run re-previews,
+  and admission applies them in memory, so all paths fit the same context. A server-wide window sized for a local 7B
+  model therefore no longer reduces a 128k hosted model to a few files.

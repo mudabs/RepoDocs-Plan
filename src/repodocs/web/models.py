@@ -36,6 +36,7 @@ def installed_ollama_models(host: str = DEFAULT_OLLAMA_HOST, timeout: float = OL
 
 def model_catalog(
     operator_models: tuple[tuple[str, str], ...], price_profile: Any, ollama: Callable[[], list[str] | None],
+    windows: tuple[tuple[str, str, int], ...] = (),
 ) -> dict[str, Any]:
     """Offered models per provider with where each came from, and whether the local Ollama answered."""
 
@@ -54,14 +55,32 @@ def model_catalog(
     installed = ollama()
     for model in installed or []:
         add("ollama", model, "installed")
+    window_of = {(provider, model): window for provider, model, window in windows}
+    for entry in entries:
+        window = window_of.get((entry["provider"], entry["model"]))
+        if window is not None:
+            entry["context_window_tokens"] = window
     return {"models": entries, "ollama_reachable": installed is not None}
 
 
-def parse_model_option(value: str) -> tuple[str, str]:
-    """``PROVIDER:NAME`` from ``--model``; the name may itself contain colons (``qwen2.5-coder:7b``)."""
+def parse_model_option(value: str) -> tuple[str, str, int | None]:
+    """``PROVIDER:NAME[=WINDOW]`` from ``--model``; the name may itself contain colons (``qwen2.5-coder:7b``).
 
-    provider, sep, model = value.partition(":")
+    ``WINDOW`` is the operator's context window for that model in tokens. It is used whenever a session picks the
+    model; models without one use the server-wide ``--context-window-tokens``.
+    """
+
+    spec, eq, window_text = value.rpartition("=") if "=" in value else (value, "", "")
+    provider, sep, model = spec.partition(":")
     provider, model = provider.strip().lower(), model.strip()
     if not sep or provider not in PROVIDERS or not model or len(model) > 200:
-        raise ValueError(f"--model must be PROVIDER:NAME with provider one of {', '.join(PROVIDERS)}, got {value!r}")
-    return provider, model
+        raise ValueError(f"--model must be PROVIDER:NAME[=WINDOW] with provider one of {', '.join(PROVIDERS)}, got {value!r}")
+    window: int | None = None
+    if eq:
+        try:
+            window = int(window_text.strip())
+        except ValueError:
+            window = 0
+        if window < 1024 or window > 10_000_000:
+            raise ValueError(f"--model window must be a token count from 1024 to 10000000, got {value!r}")
+    return provider, model, window

@@ -386,7 +386,8 @@ def fitted_context_bytes(config: ProjectConfig, ir: dict[str, Any], provider_nam
     envelope = SimpleNamespace()  # no request_body: the portable system, user and schema envelope
 
     def needed(budget: int | None) -> int:
-        return estimate_tokens(serialized_request(envelope, *initial_prompt_inputs(config, ir, budget)))
+        # A fitted total is measured full, as a later round can fill it; the first round itself uses only part of it.
+        return estimate_tokens(serialized_request(envelope, *initial_prompt_inputs(config, ir, budget, followup_reserve=False)))
 
     first = needed(None)
     if first <= allowance:

@@ -254,6 +254,6 @@ export interface WorkspaceHistoryItem {
 
 /** Models offered in provider setup: the operator's list, the price profile's model and installed local models. */
 export interface ModelCatalog {
-  models: Array<{ provider: ProviderKind; model: string; source: 'operator' | 'price-profile' | 'installed' }>
+  models: Array<{ provider: ProviderKind; model: string; source: 'operator' | 'price-profile' | 'installed'; context_window_tokens?: number }>
   ollama_reachable: boolean
 }

@@ -470,11 +470,14 @@ def _user_message(resolver: ContextResolver, context: dict[str, Any], *, round_n
 
 
 def initial_prompt_inputs(
-    config: ProjectConfig, ir: dict[str, Any], max_context_bytes: int | None = None,
+    config: ProjectConfig, ir: dict[str, Any], max_context_bytes: int | None = None, *, followup_reserve: bool = True,
 ) -> tuple[str, str, dict[str, Any]]:
-    """Build the initial round-0 discovery prompt inputs without contacting any provider."""
+    """Build the initial round-0 discovery prompt inputs without contacting any provider.
 
-    resolver = ContextResolver(config, ir, max_context_bytes=max_context_bytes)
+    ``followup_reserve=False`` fills a fitted total completely; fitting measures that, the largest request a run can grow to.
+    """
+
+    resolver = ContextResolver(config, ir, max_context_bytes=max_context_bytes, followup_reserve=followup_reserve)
     resolver.select_initial()
     context = resolver.bundle()
     return SYSTEM_PROMPT, _user_message(resolver, context, round_number=0, repair=False), RESPONSE_SCHEMA

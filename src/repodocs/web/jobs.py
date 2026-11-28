@@ -120,6 +120,9 @@ class JobSettings:
     prices: PriceProfile | None = None
     # (provider, model) pairs the operator offers in provider setup (``--model``); browsers may still type others.
     models: tuple[tuple[str, str], ...] = ()
+    # (provider, model, context window) for models the operator sized (``--model PROVIDER:NAME=WINDOW``). Picking one of
+    # them replaces the server-wide window for that workspace's runs; other models keep ``run_limits``.
+    model_windows: tuple[tuple[str, str, int], ...] = ()
 
     def __post_init__(self) -> None:
         for name in ("max_active_jobs", "max_queued_jobs", "max_jobs_per_workspace", "max_download_bytes"):
@@ -709,6 +712,8 @@ class JobService:
             context = None if handle is None else self._provider_context(access, handle)
             identity = None if context is None else _identity(context)
             with workspace.lock:
+                if context is not None:
+                    self._apply_model_limits(workspace.root, context)
                 scan = self._call(service.scan, service.ScanRequest(workspace.root))
                 self._revalidate(workspace)
                 preview = self._call(service.preview_context, service.ContextRequest(workspace.root, provider=identity))
@@ -741,6 +746,27 @@ class JobService:
             return operation(request)
         except RepoDocsError as exc:
             raise JobError("operation-failure", self._safe(str(exc)), 422) from None
+
+    def _model_limits(self, context: ProviderContext) -> RunLimits:
+        """The operator's limits for this session's model: its own window when the operator sized it, else the server's."""
+
+        for provider, model, window in self.settings.model_windows:
+            if provider == context.provider and model == context.model:
+                return replace(self.settings.run_limits, context_window_tokens=window)
+        return self.settings.run_limits
+
+    def _apply_model_limits(self, root: Path, context: ProviderContext) -> None:
+        """Write the chosen model's limits into the workspace before preview, admission or a run reads them.
+
+        Every path (preview, admission, the job's own re-preview and discovery) reads the same project limits, so the
+        fitted context and its hash stay identical for one provider session. The CLI reads the same file.
+        """
+
+        config = ProjectConfig.load(root)
+        wanted = self._model_limits(context)
+        if config.ai.limits != wanted:
+            config.ai = replace(config.ai, limits=wanted)
+            config.save()
 
     def _provider_context(self, access: Access, handle: str) -> ProviderContext:
         try:
@@ -855,7 +881,10 @@ class JobService:
         except UnknownHandle:
             raise _not_found("provider session") from None
         try:
+            # Admission runs under the service lock, so it never takes the workspace lock or writes the file: it reads the
+            # same limits the preview wrote for this model, in memory. The run writes them again before it re-previews.
             config = ProjectConfig.load(workspace.root)
+            config.ai = replace(config.ai, limits=self._model_limits(context))
             ledger = ledger_for(_identity(context), config.ai, request.run_limits())  # type: ignore[arg-type]
         except ConfigError as exc:
             raise _invalid(self._safe(str(exc))) from None
@@ -1047,7 +1076,9 @@ class JobService:
                     self._transition(job, "preflight", "context")
                     # Rebuilt with the same provider identity as the reviewed preview, so a context fitted to the model's
                     # window hashes the same. An expired provider session fails here exactly as it does at the gate.
-                    identity = _identity(self._providers.context(access, request.provider_session_id or ""))
+                    session = self._providers.context(access, request.provider_session_id or "")
+                    self._apply_model_limits(workspace.root, session)
+                    identity = _identity(session)
                     preview = service.preview_context(service.ContextRequest(workspace.root, provider=identity), hooks)
                     if preview.data["context_hash"] != request.context_hash:
                         self._finish(job, "failed", "context", _error(

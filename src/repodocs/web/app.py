@@ -271,7 +271,7 @@ def create_app(
     async def provider_models(request: Request) -> Response:
         # Declared before /providers/{handle}. Lists what the operator's machine offers; no provider is contacted.
         return await guarded(request, lambda access, _: _json(200, model_catalog(
-            settings.jobs.models, settings.jobs.prices, ollama_models,
+            settings.jobs.models, settings.jobs.prices, ollama_models, settings.jobs.model_windows,
         )))
 
     @app.get("/api/v1/providers/{handle}")
