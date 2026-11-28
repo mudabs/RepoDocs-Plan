@@ -1,0 +1,264 @@
+{
+  "date": "2026-11-28",
+  "engine_revision": "414d00f84ae43c698ea717c698b1468b62c75e28",
+  "provider": "openai",
+  "settings": {
+    "limits": {
+      "context_window_tokens": 128000,
+      "request_output_tokens": 8000,
+      "max_requests": 6,
+      "max_total_tokens": 400000
+    }
+  },
+  "consent": "owner-approved external disclosure of redacted excerpts of three public repositories; OpenAI free shared-traffic pool; $10 project budget",
+  "usage_note": "every run used one generation request and one token-count request; generation usage from receipts",
+  "runs": {
+    "flaskr/gpt-5-mini": {
+      "engine_revision": "414d00f84ae43c698ea717c698b1468b62c75e28",
+      "source_revision": "49943b5a94413a530761350f04e896f76e8d620e",
+      "discover_exit": 0,
+      "discover_s": 36.376,
+      "validate_exit": 0,
+      "components": {
+        "proposed": 5,
+        "matched": 4,
+        "precision": 0.8,
+        "recall": 0.8,
+        "missing": [
+          "Application factory"
+        ],
+        "extra": [
+          "Static Assets"
+        ]
+      },
+      "connections": {
+        "proposed": 9,
+        "covered": 5,
+        "supported": 5,
+        "precision": 0.5556,
+        "recall": 0.625,
+        "missing": [
+          "Application factory -> Authentication",
+          "Application factory -> Blog",
+          "Application factory -> Database"
+        ]
+      },
+      "evidence_resolution": 1.0,
+      "usage": {
+        "input_tokens": 6597,
+        "output_tokens": 3515,
+        "reasoning_tokens": 1920,
+        "served_model": "gpt-5-mini-2025-08-07"
+      }
+    },
+    "flaskr/gpt-5.4": {
+      "engine_revision": "414d00f84ae43c698ea717c698b1468b62c75e28",
+      "source_revision": "49943b5a94413a530761350f04e896f76e8d620e",
+      "discover_exit": 0,
+      "discover_s": 8.3,
+      "validate_exit": 0,
+      "components": {
+        "proposed": 4,
+        "matched": 2,
+        "precision": 0.5,
+        "recall": 0.4,
+        "missing": [
+          "Application factory",
+          "Authentication",
+          "Blog"
+        ],
+        "extra": [
+          "Flaskr web application",
+          "SQLite application database"
+        ]
+      },
+      "connections": {
+        "proposed": 4,
+        "covered": 0,
+        "supported": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "missing": [
+          "Application factory -> Authentication",
+          "Application factory -> Blog",
+          "Application factory -> Database",
+          "Authentication -> Database",
+          "Authentication -> Pages",
+          "Blog -> Authentication",
+          "Blog -> Database",
+          "Blog -> Pages"
+        ]
+      },
+      "evidence_resolution": 1.0,
+      "usage": {
+        "input_tokens": 6597,
+        "output_tokens": 749,
+        "reasoning_tokens": 0,
+        "served_model": "gpt-5.4-2026-03-05"
+      }
+    },
+    "digitalbonebox/gpt-5-mini": {
+      "engine_revision": "414d00f84ae43c698ea717c698b1468b62c75e28",
+      "source_revision": "602e9c53c656f55b5e69b1a4dd4c6f79e53b368c",
+      "discover_exit": 0,
+      "discover_s": 39.286,
+      "validate_exit": 0,
+      "components": {
+        "proposed": 7,
+        "matched": 4,
+        "precision": 0.5714,
+        "recall": 1.0,
+        "missing": [],
+        "extra": [
+          "Boneset API (Express server)",
+          "Migration report script",
+          "Scenes router"
+        ]
+      },
+      "connections": {
+        "proposed": 5,
+        "covered": 0,
+        "supported": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "missing": [
+          "Boneset API -> Anatomy dataset",
+          "Boneset API -> Scenes service",
+          "Study web client -> Boneset API",
+          "Study web client -> Scenes service"
+        ]
+      },
+      "evidence_resolution": 1.0,
+      "usage": {
+        "input_tokens": 15720,
+        "output_tokens": 4419,
+        "reasoning_tokens": 2304,
+        "served_model": "gpt-5-mini-2025-08-07"
+      }
+    },
+    "digitalbonebox/gpt-5.4": {
+      "engine_revision": "414d00f84ae43c698ea717c698b1468b62c75e28",
+      "source_revision": "602e9c53c656f55b5e69b1a4dd4c6f79e53b368c",
+      "discover_exit": 0,
+      "discover_s": 14.515,
+      "validate_exit": 0,
+      "components": {
+        "proposed": 3,
+        "matched": 3,
+        "precision": 1.0,
+        "recall": 0.75,
+        "missing": [
+          "Anatomy dataset"
+        ],
+        "extra": []
+      },
+      "connections": {
+        "proposed": 1,
+        "covered": 1,
+        "supported": 1,
+        "precision": 1.0,
+        "recall": 0.25,
+        "missing": [
+          "Boneset API -> Anatomy dataset",
+          "Boneset API -> Scenes service",
+          "Study web client -> Scenes service"
+        ]
+      },
+      "evidence_resolution": 1.0,
+      "usage": {
+        "input_tokens": 15720,
+        "output_tokens": 1425,
+        "reasoning_tokens": 0,
+        "served_model": "gpt-5.4-2026-03-05"
+      }
+    },
+    "eventshare/gpt-5-mini": {
+      "source_revision": "93970207969ecdb9b35cf5c1f8e811ef930a2a55",
+      "discover_exit": 0,
+      "discover_s": 44.8,
+      "status": "complete",
+      "usage": {
+        "requests": 1,
+        "count_requests": 1,
+        "input_tokens": 20647,
+        "output_tokens": 4874
+      },
+      "generate_exit": 0,
+      "validate_exit": 0
+    },
+    "eventshare/gpt-5.4": {
+      "source_revision": "93970207969ecdb9b35cf5c1f8e811ef930a2a55",
+      "discover_exit": 0,
+      "discover_s": 10.9,
+      "status": "complete",
+      "usage": {
+        "requests": 1,
+        "count_requests": 1,
+        "input_tokens": 20647,
+        "output_tokens": 991
+      },
+      "generate_exit": 0,
+      "validate_exit": 0
+    }
+  },
+  "hand_review": {
+    "flaskr/gpt-5-mini": {
+      "connections": 9,
+      "true": 8,
+      "wrong": 1,
+      "wrong_items": [
+        "SQLite Database -> Auth Blueprint publishes: init_app registers on the app (db.py:51-56), not on the blueprint"
+      ],
+      "missed": [
+        "application factory and its blueprint and database wiring (__init__.py:33-40)"
+      ]
+    },
+    "flaskr/gpt-5.4": {
+      "connections": 4,
+      "true": 4,
+      "note": "the whole app is one component; true but too coarse for the expected set"
+    },
+    "digitalbonebox/gpt-5-mini": {
+      "connections": 5,
+      "true": 5,
+      "evidence": [
+        "server.js:8,33 scenes router",
+        "server.js:9,32 image catalog",
+        "server.js:31 static images",
+        "server.js:84 JSON reads",
+        "scripts/migration-report.js:12-13 legacy builders"
+      ],
+      "missed": [
+        "web client -> API"
+      ],
+      "scorer_note": "automatic connection recall 0 because overlapping members prevented mapping; hand review finds all five true"
+    },
+    "digitalbonebox/gpt-5.4": {
+      "connections": 1,
+      "true": 1,
+      "evidence": [
+        "templates/js/api.js:4",
+        "server.js:199 GET /combined-data"
+      ],
+      "missed": [
+        "scenes service",
+        "anatomy dataset"
+      ]
+    },
+    "eventshare/gpt-5-mini": {
+      "connections": 4,
+      "true": 4,
+      "weak_evidence": [
+        "API -> Cloudflare R2 cites README and pom.xml:1-80; the S3 dependency is pom.xml:116-119",
+        "API -> media processing cites README only"
+      ]
+    },
+    "eventshare/gpt-5.4": {
+      "connections": 2,
+      "true": 2,
+      "weak_evidence": [
+        "web -> API cites the call sites; frontend/src/lib/api.ts (API_BASE fetch) is not cited"
+      ]
+    }
+  }
+}
