@@ -162,7 +162,7 @@ export function ProviderForm({ onConnect, onDisconnect, connected, error }: Prop
           >
             <option value="">Choose a model, or type one below</option>
             {offered.map(item => (
-              <option key={item.model} value={item.model}>{item.model} ({sourceLabel[item.source]})</option>
+              <option key={item.model} value={item.model}>{item.model} ({sourceLabel[item.source]}{item.context_window_tokens ? `, ${item.context_window_tokens.toLocaleString()}-token window` : ''})</option>
             ))}
           </select>
         </label>

@@ -44,13 +44,18 @@ def test_catalog_merges_operator_price_profile_and_installed_models_without_dupl
 
 
 def test_model_option_parsing_keeps_colons_in_names_and_rejects_bad_values() -> None:
-    assert parse_model_option("ollama:qwen2.5-coder:7b") == ("ollama", "qwen2.5-coder:7b")
-    assert parse_model_option(" OpenAI : gpt-6-sol ") == ("openai", "gpt-6-sol")
-    for bad in ("gpt-6-sol", "anthropic:claude", "openai:", ":x"):
+    assert parse_model_option("ollama:qwen2.5-coder:7b") == ("ollama", "qwen2.5-coder:7b", None)
+    assert parse_model_option(" OpenAI : gpt-6-sol ") == ("openai", "gpt-6-sol", None)
+    assert parse_model_option("ollama:qwen2.5-coder:7b=32768") == ("ollama", "qwen2.5-coder:7b", 32768)
+    assert parse_model_option("openai:gpt-5-mini=128000") == ("openai", "gpt-5-mini", 128000)
+    for bad in ("gpt-6-sol", "anthropic:claude", "openai:", ":x", "openai:gpt-5-mini=big", "openai:gpt-5-mini=10"):
         with pytest.raises(ValueError):
             parse_model_option(bad)
-    settings = build_job_settings(["--store-root", "x", "--model", "openai:gpt-6-sol", "--model", "ollama:qwen2.5-coder:7b"])
+    settings = build_job_settings(["--store-root", "x", "--model", "openai:gpt-6-sol=128000", "--model", "ollama:qwen2.5-coder:7b"])
     assert settings.models == (("openai", "gpt-6-sol"), ("ollama", "qwen2.5-coder:7b"))
+    assert settings.model_windows == (("openai", "gpt-6-sol", 128000),)
+    with pytest.raises(ValueError, match="must be smaller than the window"):
+        build_job_settings(["--store-root", "x", "--request-output-tokens", "8000", "--model", "ollama:tiny=4096"])
 
 
 def test_unreachable_ollama_lists_nothing() -> None:

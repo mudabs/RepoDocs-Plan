@@ -59,6 +59,8 @@ INVENTORY_FILES_PER_DIRECTORY = 12
 # A fitted total is shared by at least this many excerpts, each at least this large.
 FITTED_EXCERPTS = 14
 FITTED_INVENTORY_DIVISOR = 10
+# A fitted first round uses at most this share of the total, so files the model asks for later still fit.
+FITTED_INITIAL_SHARE = 0.75
 MIN_FITTED_EXCERPT_BYTES = 768
 INSTRUCTION_RESERVE_BYTES = 6 * 1024  # the system prompt, the response schema and the message envelope of discovery
 MAX_OMITTED = 100
@@ -92,13 +94,16 @@ def well_formed_path(path: str) -> bool:
 class ContextResolver:
     """Selects and serves bounded, redacted excerpts of one scan's snapshot."""
 
-    def __init__(self, config: ProjectConfig, ir: dict[str, Any], *, max_context_bytes: int | None = None) -> None:
+    def __init__(
+        self, config: ProjectConfig, ir: dict[str, Any], *, max_context_bytes: int | None = None, followup_reserve: bool = True,
+    ) -> None:
         settings = config.architecture
         self.budgets = {**ARCHITECTURE_BUDGET_DEFAULTS, **settings.budgets}
         # The whole request is still bounded by the configured total; a fitted total bounds only the source context,
         # and the run ledger checks every request against the model's window before it is sent.
         self.payload_limit = self.budgets["max_context_bytes"]
         self.fitted = max_context_bytes is not None and max_context_bytes < self.budgets["max_context_bytes"]
+        self.followup_reserve = followup_reserve
         if self.fitted:
             # A total fitted to the model's input allowance (see ``service.fitted_context_bytes``). Excerpts shrink with
             # it so the first round still spreads across repositories and layers instead of one file taking it all.
@@ -342,8 +347,24 @@ class ContextResolver:
         return queue + manifests[1:]
 
     def select_initial(self) -> None:
-        """The start of round one: a fair, layered share of every repository within the round and total budgets."""
+        """The start of round one: a fair, layered share of every repository within the round and total budgets.
 
+        A context fitted to a small model window fills only part of its total here. Otherwise the first request would use
+        the whole allowance and every file the model asks for next would be refused, ending discovery with no progress.
+        """
+
+        if self.fitted and self.followup_reserve:
+            total = self.budgets["max_context_bytes"]
+            self.budgets["max_context_bytes"] = int(total * FITTED_INITIAL_SHARE)
+            try:
+                self._select_initial()
+            finally:
+                self.budgets["max_context_bytes"] = total
+                self._full = False
+            return
+        self._select_initial()
+
+    def _select_initial(self) -> None:
         self.start_round()
         queues = {repository_id: self._queue(repository_id) for repository_id in sorted(self.repositories)}
         limit = self.budgets["max_files_per_round"]

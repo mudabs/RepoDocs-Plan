@@ -129,9 +129,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--model",
         action="append",
         default=[],
-        metavar="PROVIDER:NAME",
-        help="A model to offer in provider setup, such as openai:gpt-5-mini or ollama:qwen2.5-coder:7b (repeatable). "
-        "Installed local Ollama models are listed automatically.",
+        metavar="PROVIDER:NAME[=WINDOW]",
+        help="A model to offer in provider setup, such as openai:gpt-5-mini=128000 or ollama:qwen2.5-coder:7b=32768 "
+        "(repeatable). WINDOW is that model's context window in tokens and replaces --context-window-tokens whenever "
+        "the model is picked. Installed local Ollama models are listed automatically.",
     )
     parser.add_argument(
         "--prices-file",
@@ -216,12 +217,17 @@ def build_job_settings(argv: Sequence[str] | None = None) -> JobSettings:
         except (OSError, ValueError, ConfigError) as exc:
             raise ValueError(f"Invalid --prices-file: {exc}") from exc
 
-    try:
-        models = tuple(parse_model_option(item) for item in args.model)
-    except ValueError as exc:
-        raise ValueError(str(exc)) from exc
+    offers = [parse_model_option(item) for item in args.model]
+    models = tuple((provider, model) for provider, model, _ in offers)
+    windows = tuple((provider, model, window) for provider, model, window in offers if window is not None)
+    for provider, model, window in windows:
+        if run_limits.request_output_tokens is not None and run_limits.request_output_tokens >= window:
+            raise ValueError(
+                f"--request-output-tokens ({run_limits.request_output_tokens}) must be smaller than the window of "
+                f"{provider}:{model} ({window})"
+            )
 
-    return JobSettings(run_limits=run_limits, prices=prices, models=models)
+    return JobSettings(run_limits=run_limits, prices=prices, models=models, model_windows=windows)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

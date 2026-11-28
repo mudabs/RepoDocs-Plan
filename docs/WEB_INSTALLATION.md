@@ -105,10 +105,14 @@ Neither endpoint exposes credentials, filesystem paths, or job records.
   conservative fallback limits (`4096` tokens) which are never claimed as the served model's
   verified capacity.
 - **Offered models**: provider setup lists models to choose from: those passed with
-  `--model PROVIDER:NAME` (repeatable, for example `--model openai:gpt-5-mini --model ollama:qwen2.5-coder:7b`),
+  `--model PROVIDER:NAME[=WINDOW]` (repeatable, for example
+  `--model openai:gpt-5-mini=128000 --model ollama:qwen2.5-coder:7b=32768`),
   the model of `--prices-file`, and models installed in the local Ollama (asked at `localhost:11434`, no credential,
-  no source sent). Users can still type any other model name; the list is not an allowlist. Model limits are the
-  operator's flags above, not inferred from a model's name.
+  no source sent). Users can still type any other model name; the list is not an allowlist. `WINDOW` is that
+  model's context window in tokens: when a session picks the model, it replaces `--context-window-tokens` for that
+  run, so a hosted model is not limited by a window sized for a small local one. Models without a window, and typed
+  names, use the server-wide limits. Windows are the operator's statement, never inferred from a model's name;
+  `--request-output-tokens` must be smaller than every window.
 
 ## 7. Data locations, retention, and cleanup
 
