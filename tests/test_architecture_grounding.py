@@ -24,7 +24,7 @@ from repodocs.architecture.navigation import evidence_map
 from repodocs.architecture.render import project, render_view
 from repodocs.config import ProjectConfig
 
-from conftest import invoke, read_ir
+from conftest import init_git_repository, invoke, read_ir
 from test_architecture_discovery import (
     FIXTURE as EXPRESS, Scripted, component, connection, cross, excerpt_ids, full_answer, setup as express_setup,
 )
@@ -374,3 +374,22 @@ def test_a_server_rendered_frontend_without_frontend_facts_is_not_rejected() -> 
 def test_text_examples_and_two_route_declarations_never_prove_a_call(client, server) -> None:
     ir, context = synthetic([], [], {"client.js": client, "server.py": server})
     assert link(ir, context, "calls", "GET /bones", ["client.js", "server.py"])["support"] != "supported"
+
+
+def test_an_unsupported_claim_drawn_in_the_diagram_still_links_to_its_code_at_the_pinned_commit(tmp_path: Path, capsys) -> None:
+    root = tmp_path / "project"
+    root.mkdir()
+    repository = tmp_path / "catalog"
+    shutil.copytree(NEGATIVE, repository)
+    sha = init_git_repository(repository)
+    assert invoke(root, capsys, "init", "p")[0] == 0
+    assert invoke(root, capsys, "add", str(repository), "--id", "catalog", "--destination")[0] == 0
+    assert invoke(root, capsys, "scan")[0] == 0
+    config, ir = ProjectConfig.load(root), read_ir(root)
+    view, context = discover(config, ir, Scripted(request_controller, misleading))
+    fabricated = by_label(view)["GET /bones"]
+
+    links = [item["link"] for item in evidence_map(view, context, ir, {"catalog": ("acme", "catalog")})["connections"][fabricated["id"]]["evidence"]]
+
+    assert links and all(link.startswith(f"https://github.com/acme/catalog/blob/{sha}/") for link in links)
+    assert "(proposed, unsupported: route not in cited source)" in render_view(view)["architecture-view.mmd"]

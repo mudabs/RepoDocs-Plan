@@ -310,7 +310,7 @@ def to_mermaid(diagram: Diagram, view: dict[str, Any]) -> str:
     has_stubs = any(node.classification == "stub" for node in diagram.nodes)
     has_unsupported = any(item.classification == "unsupported" for item in [*diagram.nodes, *diagram.edges])
     is_grouped = any(bool(node.members) for node in diagram.nodes)
-    has_omissions = any("not shown" in note or "omitted" in note for note in diagram.notes)
+    has_omissions = any("omitted" in note for note in diagram.notes)
     lines.append('    subgraph legend["Legend"]')
     lines.append('        legend_inferred["Inferred (solid)"]')
     lines.append('        legend_proposed["Proposed / unverified (dashed)"]')
