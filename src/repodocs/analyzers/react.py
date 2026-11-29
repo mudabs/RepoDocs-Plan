@@ -82,6 +82,8 @@ ROUTE_CLOSE = re.compile(r"</Route\s*>")
 ROUTE_CALLS = re.compile(r"\b(createBrowserRouter|createHashRouter|createMemoryRouter|useRoutes)\s*\(")
 FETCH_CALL = re.compile(r"(?<![\w$.])(?:window\.|globalThis\.)?fetch\s*\(")
 AXIOS_CALL = re.compile(r"(?<![\w$.])axios\s*\(")
+HELPER_DECLARATION = re.compile(r"(?<![\w$.])(?:async\s+)?function\s+([A-Za-z_$][\w$]*)\s*(?:<[^()]*?>)?\s*\(")
+IDENTIFIER_START = re.compile(r"\s*([A-Za-z_$][\w$]*)")
 INSTANCE_CREATE = re.compile(r"(?:const|let|var)\s+([\w$]+)\s*=\s*(axios\s*\.\s*create|ky\s*\.\s*(?:create|extend))\s*\(")
 EVAL_CALL = re.compile(r"(?<![\w$.])(?:eval\s*\(|new\s+Function\s*\()")
 LAZY_CALL = re.compile(r"(?<![\w$.])(?:React\s*\.\s*)?lazy\s*\(")
@@ -282,6 +284,7 @@ class ReactAnalyzer:
         self._routes(context, modules, result)
         self._next_routes(context, modules, result)
         self._requests(context, modules, result)
+        self._helper_requests(context, modules, result)
         self._scan_limitations(context, modules, result)
         return result
 
@@ -1004,6 +1007,163 @@ class ReactAnalyzer:
                         site["evidence_ids"],
                     )
                 )
+
+    # ------------------------------------------------------ helper requests
+    @staticmethod
+    def _constant(module: Module, name: str, modules: dict[str, Module], follow: bool = True) -> tuple[str, bool, str, int] | None:
+        """A module constant's literal value, or the literal default of ``process.env.X || '...'`` (or ``?? '...'``).
+
+        Returns (value, is_environment_default, path, line). One import hop is followed; nothing is evaluated.
+        """
+
+        masked = module.source.masked
+        match = re.search(rf"(?<![\w$.])const\s+{re.escape(name)}\s*(?::[^=;]+)?=\s*", masked)
+        if match is None:
+            if not follow:
+                return None
+            for decl in module.imports:
+                imported = decl.named.get(name)
+                target = module.resolved_imports.get(decl.specifier)
+                if decl.kind == "static" and imported and target in modules and imported in modules[target].named_exports:
+                    return ReactAnalyzer._constant(modules[target], imported, modules, follow=False)
+            return None
+        start = match.end()
+        end, depth = start, 0
+        while end < len(masked) and not (depth == 0 and masked[end] in ";\n"):
+            depth += masked[end] in "([{"
+            depth -= masked[end] in ")]}"
+            end += 1
+        initializer = masked[start:end].rstrip()
+        stop = start + len(initializer)
+        line = module.source.line(match.start())
+        token = module.source.string_at(start)
+        if token is not None and token.kind == "string" and token.end == stop:
+            return token.value, False, module.file.path, line
+        operator = max(initializer.rfind("||"), initializer.rfind("??"))
+        if operator == -1 or ("process.env" not in initializer and "import.meta.env" not in initializer):
+            return None
+        token = module.source.string_at(start + operator + 2)
+        if token is None or token.kind != "string" or token.end != stop:
+            return None
+        return token.value, True, module.file.path, line
+
+    def _helpers(self, module: Module, modules: dict[str, Module]) -> dict[str, dict[str, Any]]:
+        """Functions whose body calls ``fetch(`${BASE}${path}`)`` with their own first parameter as the path."""
+
+        masked = module.source.masked
+        helpers: dict[str, dict[str, Any]] = {}
+        for match in HELPER_DECLARATION.finditer(masked):
+            paren = match.end() - 1
+            params_end = skip_balanced(masked, paren, "(", ")")
+            params = split_top_level(masked, paren + 1, params_end - 1)
+            first = IDENTIFIER_START.match(masked[params[0][0]:params[0][1]]) if params else None
+            body = masked.find("{", params_end)
+            if first is None or body == -1:
+                continue
+            body_end = skip_balanced(masked, body, "{", "}")
+            for call in FETCH_CALL.finditer(masked, body, body_end):
+                args = split_top_level(masked, call.end(), skip_balanced(masked, call.end() - 1, "(", ")") - 1)
+                token = module.source.string_at(args[0][0]) if args else None
+                if token is None or token.kind != "template" or len(token.expressions) != 2:
+                    continue
+                base_name, path_name = token.expressions
+                if token.pattern != "{%s}{%s}" % (base_name, path_name) or path_name != first.group(1):
+                    continue
+                if not re.fullmatch(r"[A-Za-z_$][\w$]*", base_name):
+                    continue
+                base = self._constant(module, base_name, modules)
+                if base is None or safe_url(base[0]) is None:
+                    continue
+                helpers[match.group(1)] = {"base": safe_url(base[0]), "environment_default": base[1], "base_path": base[2],
+                                           "base_line": base[3], "fetch_line": module.source.line(call.start())}
+                break
+        return helpers
+
+    def _helper_requests(self, context: RepositoryContext, modules: dict[str, Module], result: AnalysisResult) -> None:
+        """Requests made through a local helper such as ``request(path, init)`` that prefixes a base URL (#121).
+
+        Only the first argument's literal or template text is used; nothing runs. A template path stays a template,
+        so it can be matched only as a candidate pattern, never as an observed literal.
+        """
+
+        helpers = {path: self._helpers(module, modules) for path, module in modules.items()}
+        for module in modules.values():
+            visible = {name: (module.file.path, name) for name in helpers[module.file.path]}
+            for decl in module.imports:
+                target = module.resolved_imports.get(decl.specifier)
+                if decl.kind != "static" or target not in helpers:
+                    continue
+                for local, imported in decl.named.items():
+                    if imported in helpers[target] and imported in modules[target].named_exports:
+                        visible[local] = (target, imported)
+            if not visible:
+                continue
+            masked = module.source.masked
+            call_pattern = re.compile(r"(?<![\w$.])(%s)\s*(?:<[^()]*?>)?\s*\(" % "|".join(re.escape(name) for name in sorted(visible)))
+            sites: dict[tuple[str, ...], dict[str, Any]] = {}
+            for call in call_pattern.finditer(masked):
+                if re.search(r"function\s*$", masked[max(0, call.start() - 20):call.start()]):
+                    continue
+                paren = call.end() - 1
+                args_end = skip_balanced(masked, paren, "(", ")")
+                items = split_top_level(masked, paren + 1, args_end - 1)
+                line = module.source.line(paren)
+                span = context.span_evidence(module.file.path, line, module.source.line(max(args_end - 1, paren)))
+                token = module.source.string_at(items[0][0]) if items else None
+                url = safe_url(token.value if token.kind == "string" else token.pattern) if token is not None else None
+                if url is None or not url.startswith("/"):
+                    result.evidence.append(span)
+                    result.limitations.append(context.limitation(
+                        LIMITATION_DYNAMIC_ROUTING,
+                        f"{module.file.path} line {line}: the path passed to request helper `{call.group(1)}` is not a literal"
+                        " or template starting with /, so the request target was not extracted.",
+                        [span["id"]],
+                    ))
+                    continue
+                method = "GET"
+                if len(items) > 1:
+                    second = masked[items[1][0]:items[1][1]]
+                    if not second.strip().startswith("{"):
+                        method = "ANY"  # an options variable: its method is not known
+                    else:
+                        brace = items[1][0] + second.index("{")
+                        fields = object_fields(masked, brace, skip_balanced(masked, brace, "{", "}"))
+                        if "method" in fields:
+                            method_token = module.source.string_at(fields["method"][0])
+                            method = method_token.value.upper() if method_token is not None and method_token.kind == "string" else "ANY"
+                        elif "..." in second:
+                            method = "ANY"  # a spread may carry a method
+                helper_path, helper_name = visible[call.group(1)]
+                helper = helpers[helper_path][helper_name]
+                fetch_span = context.span_evidence(helper_path, helper["fetch_line"])
+                base_span = context.span_evidence(helper["base_path"], helper["base_line"])
+                result.evidence.extend([span, fetch_span, base_span])
+                site = sites.setdefault((method, url, helper_path, helper_name), {
+                    "id": node_id("http_request", context.repository_id, module.file.path, "helper", helper_path, helper_name, method, url),
+                    "type": "http_request",
+                    "name": f"{method} {url}",
+                    "attributes": {
+                        "repository_id": context.repository_id, "http_method": method, "url": url,
+                        "url_kind": "template" if "{" in url else "literal", "client": "fetch", "instance": None,
+                        "base_url": helper["base"], "base_url_unresolved": False,
+                        "base_url_environment_default": helper["environment_default"],
+                        "helper": f"{helper_path}#{helper_name}", "module": module.file.path, "lines": [],
+                    },
+                    "evidence_ids": [],
+                })
+                site["attributes"]["lines"].append(line)
+                site["evidence_ids"].extend([span["id"], fetch_span["id"], base_span["id"]])
+            for site in sorted(sites.values(), key=lambda item: item["id"]):
+                site["attributes"]["lines"] = sorted(set(site["attributes"]["lines"]))
+                site["evidence_ids"] = sorted(set(site["evidence_ids"]))
+                result.nodes.append(site)
+                result.relationships.append(self._edge("requests", module.node_id, site["id"], site["evidence_ids"], {"client": "fetch"}))
+                attributes = site["attributes"]
+                base = attributes["base_url"] + (" (the default of an environment variable)" if attributes["base_url_environment_default"] else "")
+                result.claims.append(self._claim(
+                    f"{module.file.path} sends {site['name']} through helper {attributes['helper']} with base URL {base}.",
+                    site["evidence_ids"],
+                ))
 
     # -------------------------------------------------------------- limitations
     def _scan_limitations(self, context: RepositoryContext, modules: dict[str, Module], result: AnalysisResult) -> None:

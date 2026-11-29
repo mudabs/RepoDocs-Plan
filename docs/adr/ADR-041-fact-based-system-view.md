@@ -23,7 +23,12 @@ For EventShare at `93970207` that includes:
 
 Generate `system.mmd`, a deterministic diagram of applications, data stores and external services, drawn only from System IR facts.
 
-- **Applications** are service nodes, labelled with framework and toolchain (Next.js, Expo), root directory and counts. Unresolved HTTP request sites are reported on the application; they are not drawn as edges.
+- **Applications** are service nodes, labelled with framework and toolchain (Next.js, Expo), root directory and counts. HTTP request sites that match no endpoint are counted on the application, not drawn.
+- **HTTP calls (#121).** A request site whose method and path match an endpoint of another application in the same project links the two applications.
+  - A literal path gives a solid edge. A template path matches only by pattern, so on its own it gives a dashed edge.
+  - The label counts both kinds, for example "HTTP: 20 literal, 25 by pattern". The basis comment notes when the base URL is only the default of an environment variable.
+  - A method of `ANY` never matches.
+  - Whole-segment placeholders such as `{id}` or `{encodeURIComponent(id)}` are compared alike.
 - **Data stores** are database nodes, linked to an application by:
   - its datasource configuration keys (observed, solid edge); or
   - entity-to-table mappings in the application (inferred, dashed when that is the only basis).
@@ -49,3 +54,22 @@ Generate `system.mmd`, a deterministic diagram of applications, data stores and 
 - The catalog must be extended deliberately. Unknown services are not shown.
 - Known limitation: the scanner keeps one manifest per dependency name within a repository, so a dependency declared by two applications is attributed to one of them. Configuration and import evidence still link the other.
 - Golden fixtures count one more diagram per case.
+
+## Amendment (2026-11-29, #121)
+
+The React adapter now follows one kind of request helper. A helper is a function whose body calls ``fetch(`${BASE}${path}`)``, where:
+- `path` is its own first parameter;
+- `BASE` is a constant with a literal value, or the literal default of `process.env.X || '...'` (or `?? '...'`);
+- the constant is in the same module or one import away.
+
+Each call of the helper, in its module or in a module that imports it by name, becomes an `http_request` site:
+- **Path:** the call's first argument, kept as literal or template text. A query string is dropped. A variable path is reported as a `dynamic-routing` limitation.
+- **Method:** a literal `method` option. With no options, the method is `GET`. An options variable, a spread or a non-literal method gives `ANY`.
+- **Evidence:** the call line, the helper's fetch line and the base declaration.
+
+The site's `helper` and `base_url_environment_default` attributes record how it was found. Nothing is executed or substituted.
+
+Limitations:
+- Calls attach to the module that calls the helper, often `lib/api.ts`, not to the page that uses its wrapper.
+- An environment variable can point the base elsewhere at runtime.
+- These are matches of declared code, not observed traffic.

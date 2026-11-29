@@ -96,7 +96,7 @@ def test_the_view_shows_applications_data_stores_and_evidenced_external_services
     assert edges[("WorkerApplication", "Cloudflare R2 (S3-compatible object storage)")] == "dashed", "declared SDK, no config"
     assert edges[("WorkerApplication", "RabbitMQ")] == "solid"
     assert edges[("shop-web", "Clerk (authentication)")] == "solid", "imported in code"
-    assert "1 HTTP call site, target not resolved" in text
+    assert "1 HTTP call site not matched to an endpoint" in text
     assert "React (Next.js)" in text
 
 
@@ -156,3 +156,45 @@ def test_the_view_passes_the_architecture_grammar_check() -> None:
 
     with pytest.raises(ValidationError):
         validate_architecture_flowchart(["flowchart LR", 'a["A"]', 'b["B"]', "a --> b; click a call x()"])
+
+
+def _with_calls(*calls: tuple[str, str, str, str]) -> dict[str, Any]:
+    """The fixture plus an API endpoint and helper requests (method, url, url_kind, id) from the web app (#121)."""
+
+    ir = _ir()
+    ir["evidence"] += [_evidence("ctl", "backend/src/main/java/shop/OrderController.java", 12)]
+    ir["nodes"] += [
+        _node("ctl", "class", "shop.OrderController", {"stereotype": "controller"}, ["ctl"]),
+        _node("ep", "endpoint", "GET /api/orders/{id}", {"http_method": "GET", "path": "/api/orders/{id}"}, ["ctl"]),
+        _node("ep2", "endpoint", "GET /api/orders", {"http_method": "GET", "path": "/api/orders"}, ["ctl"]),
+    ]
+    ir["relationships"] += [_rel("c5", "contains", "api", "ctl", ["ctl"]), _rel("x1", "exposes", "ctl", "ep", ["ctl"]),
+                            _rel("x2", "exposes", "ctl", "ep2", ["ctl"])]
+    for method, url, kind, identity in calls:
+        ir["nodes"].append(_node(identity, "http_request", f"{method} {url}", {
+            "http_method": method, "url": url, "url_kind": kind, "base_url": "/api", "base_url_unresolved": False,
+            "base_url_environment_default": True}, ["req"]))
+        ir["relationships"].append(_rel(f"r-{identity}", "requests", "apimod", identity, ["req"]))
+    return ir
+
+
+def test_a_helper_call_with_a_literal_path_links_the_web_app_to_the_api_with_evidence() -> None:
+    text = render_system_view(_with_calls(("GET", "/orders", "literal", "h1"), ("GET", "/orders/{encodeURIComponent(id)}", "template", "h2")))
+    assert _edges(text)[("shop-web", "ApiApplication")] == "solid"
+    assert '-->|"HTTP: 1 literal, 1 by pattern"|' in text
+    assert "1 call with a literal path, 1 by path pattern; base URL /api is the default of an environment variable" in text
+    assert re.search(r"%% evidence app_\w+ -> app_\w+: .*OrderController\.java:12-12.*frontend/src/lib/api\.ts:9-9", text)
+    assert "1 HTTP call site not matched" in text, "the unresolved helper fetch itself is still counted"
+
+
+def test_a_dynamic_path_is_never_drawn_as_observed() -> None:
+    text = render_system_view(_with_calls(("GET", "/orders/{id}", "template", "h1")))
+    assert _edges(text)[("shop-web", "ApiApplication")] == "dashed"
+    assert '-.->|"HTTP: 1 by path pattern"|' in text
+
+
+def test_unknown_methods_and_unmatched_paths_draw_no_call() -> None:
+    text = render_system_view(_with_calls(("ANY", "/orders", "literal", "h1"), ("GET", "/invoices", "literal", "h2"),
+                                          ("POST", "/orders", "literal", "h3")))
+    assert ("shop-web", "ApiApplication") not in _edges(text)
+    assert "4 HTTP call sites not matched to an endpoint" in text
