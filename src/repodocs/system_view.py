@@ -285,40 +285,48 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
     keys.update({node_key: _key("ext", node_key) for node_key in external_labels})
 
     lines = ["flowchart LR", "    %% System view: applications, data stores and external services from extracted facts (deterministic)."]
+    # Applications on the left, what they use on the right: data stores and external services get their own groups so
+    # every edge runs left to right instead of crossing a shared box.
     by_repository: dict[str, list[str]] = {}
     for service in services:
         by_repository.setdefault(service["attributes"].get("repository_id", ""), []).append(service["id"])
-    for database in databases:
-        by_repository.setdefault(database["attributes"].get("repository_id", ""), []).append(database["id"])
     for repository in sorted(by_repository):
-        lines.append(f'    subgraph {_key("repo", repository)}["{_quoted(repository or "repository")}"]')
+        lines.append(f'    subgraph {_key("repo", repository)}["{_quoted(f"Applications: {repository}" if repository else "Applications")}"]')
         for node_id in by_repository[repository]:
             node = nodes[node_id]
-            if node["type"] == "service":
-                root = next(root for service_id, _, root in roots if service_id == node_id)
-                label = _application_label(node, root, members(node_id), exposes)
-                if requests.get(node_id):
-                    label += f" · {_count(requests[node_id], 'HTTP call site')}, target not resolved"
-                lines.append(f'        {keys[node_id]}["{_quoted(label)}"]')
-            else:
-                attributes = node["attributes"]
-                engine = {"postgresql": "PostgreSQL"}.get(attributes.get("engine", ""), attributes.get("engine", "database"))
-                label = " · ".join([node["name"], engine, _count(int(attributes.get("table_count", 0)), "table")]
-                                   + ([attributes["migration_tool"]] if attributes.get("migration_tool") else []))
-                lines.append(f'        {keys[node_id]}[("{_quoted(label)}")]')
+            root = next(root for service_id, _, root in roots if service_id == node_id)
+            label = _application_label(node, root, members(node_id), exposes)
+            if requests.get(node_id):
+                label += f" · {_count(requests[node_id], 'HTTP call site')}, target not resolved"
+            lines.append(f'        {keys[node_id]}["{_quoted(label)}"]')
             lines.append(f"        %% evidence {keys[node_id]}: {refs(node.get('evidence_ids', []))}")
+        lines.append("    end")
+    if databases:
+        lines.append('    subgraph data_stores["Data stores"]')
+        for node in databases:
+            attributes = node["attributes"]
+            engine = {"postgresql": "PostgreSQL"}.get(attributes.get("engine", ""), attributes.get("engine", "database"))
+            label = " · ".join([node["name"], engine, _count(int(attributes.get("table_count", 0)), "table")]
+                               + ([attributes["migration_tool"]] if attributes.get("migration_tool") else []))
+            lines.append(f'        {keys[node["id"]]}[("{_quoted(label)}")]')
+            lines.append(f"        %% evidence {keys[node['id']]}: {refs(node.get('evidence_ids', []))}")
         lines.append("    end")
     if external_labels:
         lines.append('    subgraph external_services["External services"]')
         for node_key in sorted(external_labels):
             lines.append(f'        {keys[node_key]}{{{{"{_quoted(external_labels[node_key])}"}}}}')
         lines.append("    end")
+    database_ids = {database["id"] for database in databases}
     for (source, target), edge in sorted(edges.items(), key=lambda item: (keys[item[0][0]], keys[item[0][1]])):
         strongest = max(edge.kinds, key=lambda kind: STRENGTH[kind])
-        label = EDGE_LABELS[strongest]
-        arrow = "-->" if STRENGTH[strongest] >= 3 else "-.->"
+        solid = STRENGTH[strongest] >= 3
+        if target in database_ids:
+            label = "datasource" if "configured" in edge.kinds else "entity mapping (inferred)"
+        else:
+            label = "" if solid else "declared only"
+        arrow = "-->" if solid else "-.->"
         lines.append(f"    %% evidence {keys[source]} -> {keys[target]}: {refs(edge.evidence)}")
         lines.append(f"    %% basis {keys[source]} -> {keys[target]}: {_quoted('; '.join(sorted(edge.kinds)) + ('; ' + '; '.join(edge.detail) if edge.detail else ''))}")
-        lines.append(f'    {keys[source]} {arrow}|"{_quoted(label)}"| {keys[target]}')
+        lines.append(f'    {keys[source]} {arrow}|"{_quoted(label)}"| {keys[target]}' if label else f"    {keys[source]} {arrow} {keys[target]}")
     lines.append("    %% Solid: imported in code or set in configuration. Dashed: declared dependency or inferred entity mapping only.")
     return "\n".join(lines) + "\n"

@@ -74,10 +74,13 @@ def _ir() -> dict[str, Any]:
     return {"nodes": nodes, "relationships": relationships, "evidence": evidence}
 
 
+EDGE = r"^\s+(\w+) (-->|-\.->)(?:\|\"[^\"]*\"\|)? (\w+)$"
+
+
 def _edges(text: str) -> dict[tuple[str, str], str]:
     names = {key: label for key, label in re.findall(r'^\s+(\w+)(?:\[\(?|\{\{)"([^"]+)"', text, re.M)}
     found = {}
-    for source, arrow, target in re.findall(r"^\s+(\w+) (-->|-\.->)\|\"[^\"]*\"\| (\w+)$", text, re.M):
+    for source, arrow, target in re.findall(EDGE, text, re.M):
         found[(names[source].split(" · ")[0], names[target].split(" · ")[0])] = "solid" if arrow == "-->" else "dashed"
     return found
 
@@ -115,7 +118,7 @@ def test_every_edge_and_node_cites_evidence_and_output_is_deterministic() -> Non
     node_keys = re.findall(r'^\s+((?:app|db)_\w+)(?:\[|\[\()"', first, re.M)
     for key in node_keys:
         assert re.search(rf"%% evidence {key}: \S", first)
-    for source, target in re.findall(r"^\s+(\w+) (?:-->|-\.->)\|\"[^\"]*\"\| (\w+)$", first, re.M):
+    for source, _, target in re.findall(EDGE, first, re.M):
         cited = re.search(rf"%% evidence {source} -> {target}: (.+)$", first, re.M)
         assert cited and cited.group(1) != "none"
 
