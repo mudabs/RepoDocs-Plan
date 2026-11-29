@@ -144,3 +144,15 @@ def test_the_real_renderer_draws_the_view() -> None:
     rendered = render({"system.mmd": render_system_view(_ir())})
     assert rendered.status == RENDERED, rendered.message
     assert not svg_problems(rendered.svgs["system.mmd"])
+
+
+def test_the_view_passes_the_architecture_grammar_check() -> None:
+    from repodocs.validation import ValidationError, validate_architecture_flowchart
+
+    validate_architecture_flowchart([line.strip() for line in render_system_view(_ir()).splitlines() if line.strip()])
+    # Unlabelled edges are allowed; anything else unknown is still refused.
+    validate_architecture_flowchart(["flowchart LR", 'a["A"]', 'b["B"]', "a --> b"])
+    import pytest
+
+    with pytest.raises(ValidationError):
+        validate_architecture_flowchart(["flowchart LR", 'a["A"]', 'b["B"]', "a --> b; click a call x()"])
