@@ -438,3 +438,70 @@ def test_next_file_conventions_become_routes_and_api_endpoints(tmp_path: Path, c
     assert ("pages/api/orders.ts", "ANY /api/orders", {"router": "next-pages"}) in relationships_of(ir, "exposes")
     assert ir["limitations"] == []
     assert_valid("system-ir-1.0.json", ir)
+
+
+HELPER_FILES = {
+    "package.json": json.dumps({"name": "web", "dependencies": {"react": "18.2.0", "next": "14.0.0"}}),
+    "src/lib/config.ts": "export const API_BASE_URL = process.env.EXPO_PUBLIC_API_BASE_URL ?? 'http://localhost:8080/api';\n",
+    "src/lib/api.ts": (
+        "import { API_BASE_URL } from './config';\n"
+        "async function request<T>(path: string, init: RequestInit = {}): Promise<T> {\n"
+        "  const response = await fetch(`${API_BASE_URL}${path}`, { ...init });\n"
+        "  return response.json() as Promise<T>;\n"
+        "}\n"
+        "export const plans = () => request<Plan[]>(`/plans`);\n"
+        "export const event = (code: string) => request<Event>(`/events/code/${encodeURIComponent(code)}?${query}`);\n"
+        "export const join = (code: string) => request<void>('/events/join', { method: 'POST', body: code });\n"
+        "export const custom = (init: RequestInit) => request<void>('/events', init);\n"
+        "export const dynamic = (path: string) => request<void>(path);\n"
+        "export async function apiRequest(path: string) {\n  return request(path);\n}\n"
+    ),
+}
+
+
+def test_requests_through_a_local_helper_resolve_their_path_method_and_default_base(tmp_path: Path, capsys) -> None:
+    ir = single_module_project(tmp_path, capsys, HELPER_FILES)
+    helper = {node["name"]: node["attributes"] for node in nodes_of(ir, "http_request") if node["attributes"].get("helper")}
+
+    assert sorted(helper) == ["ANY /events", "GET /events/code/{encodeURIComponent(code)}", "GET /plans", "POST /events/join"]
+    assert helper["GET /plans"]["url_kind"] == "literal"
+    assert helper["GET /events/code/{encodeURIComponent(code)}"]["url_kind"] == "template", "a dynamic path stays a template; its query is dropped"
+    assert helper["ANY /events"]["http_method"] == "ANY", "an options variable hides the method"
+    assert all(item["base_url"] == "http://localhost:8080/api" and item["base_url_environment_default"] for item in helper.values())
+    assert all(item["helper"] == "src/lib/api.ts#request" for item in helper.values())
+    evidence = {item["id"]: item for item in ir["evidence"]}
+    plans = next(node for node in nodes_of(ir, "http_request") if node["name"] == "GET /plans")
+    cited = {(evidence[i]["path"], evidence[i].get("line_start")) for i in plans["evidence_ids"]}
+    assert cited == {("src/lib/api.ts", 6), ("src/lib/api.ts", 3), ("src/lib/config.ts", 1)}, "call, helper fetch and base declaration"
+    dynamic = [item["message"] for item in ir["limitations"] if "request helper `request`" in item["message"]]
+    assert len(dynamic) == 2, "a variable path is reported, not guessed"
+    assert_valid("system-ir-1.0.json", ir)
+
+
+def test_a_helper_without_a_literal_base_or_with_a_changed_path_is_not_followed(tmp_path: Path, capsys) -> None:
+    files = dict(HELPER_FILES)
+    files["src/lib/config.ts"] = "export const API_BASE_URL = readBase();\n"
+    ir = single_module_project(tmp_path, capsys, files)
+    assert not [node for node in nodes_of(ir, "http_request") if node["attributes"].get("helper")]
+
+    files["src/lib/config.ts"] = HELPER_FILES["src/lib/config.ts"]
+    files["src/lib/api.ts"] = files["src/lib/api.ts"].replace("${API_BASE_URL}${path}", "${API_BASE_URL}/v2${path}")
+    ir = single_module_project(tmp_path / "second", capsys, files)
+    assert not [node for node in nodes_of(ir, "http_request") if node["attributes"].get("helper")]
+
+
+def test_a_helper_that_fixes_its_own_method_is_not_read_from_the_callers_body(tmp_path: Path, capsys) -> None:
+    files = dict(HELPER_FILES)
+    files["src/lib/api.ts"] = (
+        "const BASE = '/api';\n"
+        "async function post(path: string, body: unknown) {\n"
+        "  return fetch(`${BASE}${path}`, { method: 'POST', body: JSON.stringify(body) });\n"
+        "}\n"
+        "async function get(path: string) {\n  return fetch(`${BASE}${path}`);\n}\n"
+        "export const create = (order: { id: string }) => post('/orders', { id: order.id });\n"
+        "export const list = () => get('/orders');\n"
+    )
+    ir = single_module_project(tmp_path, capsys, files)
+    helper = {node["name"]: node["attributes"] for node in nodes_of(ir, "http_request") if node["attributes"].get("helper")}
+    assert sorted(helper) == ["GET /orders", "POST /orders"]
+    assert helper["POST /orders"]["helper"] == "src/lib/api.ts#post" and helper["POST /orders"]["base_url_environment_default"] is False

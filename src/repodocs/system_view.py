@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .common import scrub, sha256_text
+from .correlation import paths_match
+from .urls import url_target
 
 ARTIFACT = "system.mmd"
 
@@ -52,7 +54,8 @@ CATALOG: tuple[ExternalService, ...] = (
 VENDOR_TOKENS = {"object-storage": {"r2": "Cloudflare R2 (S3-compatible object storage)"}}
 DATASOURCE_TOKENS = {"datasource"}
 
-STRENGTH = {"imported": 3, "configured": 3, "mapped": 2, "declared": 1}
+STRENGTH = {"imported": 3, "configured": 3, "called": 3, "mapped": 2, "called-by-pattern": 1, "declared": 1}
+PLACEHOLDER = re.compile(r"\{[^{}/]*\}")
 EDGE_LABELS = {"imported": "imports SDK", "configured": "configured", "declared": "declares dependency", "mapped": "maps entities to tables"}
 
 
@@ -107,6 +110,25 @@ def _owner(path: str, repository: str, roots: list[tuple[str, str, str]]) -> str
             if best is None or len(root) > best[0]:
                 best = (len(root), service_id)
     return None if best is None else best[1]
+
+
+def _normalized(path: str) -> str:
+    """Whole-segment placeholders such as ``{id}`` or ``{encodeURIComponent(id)}`` written alike, for matching."""
+
+    return "/".join("{p}" if PLACEHOLDER.fullmatch(segment) else segment for segment in path.rstrip("/").split("/")) or "/"
+
+
+def _called_endpoints(request: dict[str, Any], endpoints: list[tuple[dict[str, Any], str]], owner: str) -> list[tuple[dict[str, Any], str]]:
+    """Endpoints of other applications (already limited to the request's repository) whose method and path the request matches."""
+
+    attributes = request["attributes"]
+    target = url_target(attributes.get("url", ""), attributes.get("base_url"))
+    if target is None or attributes.get("http_method") == "ANY" or (attributes.get("base_url_unresolved") and target[0] is None):
+        return []
+    path = _normalized(target[1])
+    return [(endpoint, service) for endpoint, service in endpoints if service != owner
+            and endpoint["attributes"].get("http_method") == attributes.get("http_method")
+            and paths_match(path, _normalized(endpoint["attributes"].get("path", "")))]
 
 
 def _count(count: int, noun: str) -> str:
@@ -261,12 +283,43 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
     for (owner, database), tables in mapped.items():
         edges[(owner, database)].detail.append(f"{_count(len(tables), 'table')} mapped (inferred)")
 
-    requests: dict[str, int] = {}
+    # HTTP calls to endpoints of another application. A literal path is a match of facts; a template path only
+    # matches a pattern, so it is drawn dashed. Nothing is resolved at runtime (#121).
+    endpoint_owner: dict[str, str] = {}
     for relationship in ir["relationships"]:
-        if relationship["type"] == "requests" and nodes.get(relationship["target"], {}).get("type") == "http_request":
-            owner = member_owner.get(relationship["source"])
-            if owner is not None:
-                requests[owner] = requests.get(owner, 0) + 1
+        if relationship["type"] == "exposes" and relationship["source"] in member_owner:
+            endpoint_owner[relationship["target"]] = member_owner[relationship["source"]]
+    endpoints = [(node, endpoint_owner[node["id"]]) for node in sorted(nodes.values(), key=lambda item: item["id"])
+                 if node["type"] == "endpoint" and node["id"] in endpoint_owner]
+    requests: dict[str, int] = {}
+    calls: dict[tuple[str, str], list[int]] = {}
+    environment_bases: dict[tuple[str, str], set[str]] = {}
+    for relationship in sorted(ir["relationships"], key=lambda item: item["id"]):
+        request = nodes.get(relationship["target"], {})
+        owner = member_owner.get(relationship["source"])
+        if relationship["type"] != "requests" or request.get("type") != "http_request" or owner is None:
+            continue
+        # Only within one repository: a call into another repository stays an ADR-018 candidate until confirmed.
+        repository = nodes[owner]["attributes"].get("repository_id")
+        same_repository = [(node, service) for node, service in endpoints if nodes[service]["attributes"].get("repository_id") == repository]
+        matched = _called_endpoints(request, same_repository, owner)
+        if not matched:
+            requests[owner] = requests.get(owner, 0) + 1
+            continue
+        # A literal path that fits endpoints of two applications does not say which one it calls.
+        literal = request["attributes"].get("url_kind") == "literal" and len({target for _, target in matched}) == 1
+        for endpoint, target in matched:
+            kind = "called" if literal else "called-by-pattern"
+            link(owner, target, kind, relationship["evidence_ids"] + endpoint.get("evidence_ids", []))
+        for target in {target for _, target in matched}:
+            counts = calls.setdefault((owner, target), [0, 0])
+            counts[0 if literal else 1] += 1
+            if request["attributes"].get("base_url_environment_default"):
+                environment_bases.setdefault((owner, target), set()).add(request["attributes"]["base_url"])
+    for pair, (literal, pattern) in calls.items():
+        edges[pair].detail.append(f"{_count(literal, 'call')} with a literal path, {pattern} by path pattern")
+        for base in sorted(environment_bases.get(pair, ())):
+            edges[pair].detail.append(f"base URL {base} is the default of an environment variable")
 
     def ref(evidence_id: str) -> str:
         item = evidence.get(evidence_id)
@@ -297,7 +350,7 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
             root = next(root for service_id, _, root in roots if service_id == node_id)
             label = _application_label(node, root, members(node_id), exposes)
             if requests.get(node_id):
-                label += f" · {_count(requests[node_id], 'HTTP call site')}, target not resolved"
+                label += f" · {_count(requests[node_id], 'HTTP call site')} not matched to an endpoint"
             lines.append(f'        {keys[node_id]}["{_quoted(label)}"]')
             lines.append(f"        %% evidence {keys[node_id]}: {refs(node.get('evidence_ids', []))}")
         lines.append("    end")
@@ -322,11 +375,15 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
         solid = STRENGTH[strongest] >= 3
         if target in database_ids:
             label = "datasource" if "configured" in edge.kinds else "entity mapping (inferred)"
+        elif (source, target) in calls:
+            literal, pattern = calls[(source, target)]
+            label = f"HTTP: {literal} literal" + (f", {pattern} by pattern" if pattern else "") if literal else f"HTTP: {pattern} by path pattern"
         else:
             label = "" if solid else "declared only"
         arrow = "-->" if solid else "-.->"
         lines.append(f"    %% evidence {keys[source]} -> {keys[target]}: {refs(edge.evidence)}")
         lines.append(f"    %% basis {keys[source]} -> {keys[target]}: {_quoted('; '.join(sorted(edge.kinds)) + ('; ' + '; '.join(edge.detail) if edge.detail else ''))}")
         lines.append(f'    {keys[source]} {arrow}|"{_quoted(label)}"| {keys[target]}' if label else f"    {keys[source]} {arrow} {keys[target]}")
-    lines.append("    %% Solid: imported in code or set in configuration. Dashed: declared dependency or inferred entity mapping only.")
+    lines.append("    %% Solid: imported in code, set in configuration, or an HTTP call with a literal path matching an endpoint."
+                 " Dashed: declared dependency, inferred entity mapping, or HTTP calls that match an endpoint only by path pattern.")
     return "\n".join(lines) + "\n"
