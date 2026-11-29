@@ -198,3 +198,23 @@ def test_unknown_methods_and_unmatched_paths_draw_no_call() -> None:
                                           ("POST", "/orders", "literal", "h3")))
     assert ("shop-web", "ApiApplication") not in _edges(text)
     assert "4 HTTP call sites not matched to an endpoint" in text
+
+
+def test_a_call_into_another_repository_is_left_to_confirmed_candidates() -> None:
+    ir = _with_calls(("GET", "/orders", "literal", "h1"))
+    for node in ir["nodes"]:
+        if node["id"] == "node:api":
+            node["attributes"]["repository_id"] = "billing"
+    text = render_system_view(ir)
+    assert ("shop-web", "ApiApplication") not in _edges(text), "a path match across repositories is not drawn (ADR-018)"
+    assert "2 HTTP call sites not matched to an endpoint" in text
+
+
+def test_a_literal_path_served_by_two_applications_is_drawn_only_as_a_pattern() -> None:
+    ir = _with_calls(("GET", "/orders", "literal", "h1"))
+    ir["evidence"].append(_evidence("wctl", "worker/src/main/java/shop/Status.java", 4))
+    ir["nodes"] += [_node("wctl", "class", "shop.Status", {"stereotype": "controller"}, ["wctl"]),
+                    _node("wep", "endpoint", "GET /api/orders", {"http_method": "GET", "path": "/api/orders"}, ["wctl"])]
+    ir["relationships"] += [_rel("c6", "contains", "worker", "wctl", ["wctl"]), _rel("x3", "exposes", "wctl", "wep", ["wctl"])]
+    edges = _edges(render_system_view(ir))
+    assert edges[("shop-web", "ApiApplication")] == "dashed" and edges[("shop-web", "WorkerApplication")] == "dashed"

@@ -119,7 +119,7 @@ def _normalized(path: str) -> str:
 
 
 def _called_endpoints(request: dict[str, Any], endpoints: list[tuple[dict[str, Any], str]], owner: str) -> list[tuple[dict[str, Any], str]]:
-    """Endpoints of other applications whose method and path the request matches."""
+    """Endpoints of other applications (already limited to the request's repository) whose method and path the request matches."""
 
     attributes = request["attributes"]
     target = url_target(attributes.get("url", ""), attributes.get("base_url"))
@@ -299,11 +299,15 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
         owner = member_owner.get(relationship["source"])
         if relationship["type"] != "requests" or request.get("type") != "http_request" or owner is None:
             continue
-        matched = _called_endpoints(request, endpoints, owner)
+        # Only within one repository: a call into another repository stays an ADR-018 candidate until confirmed.
+        repository = nodes[owner]["attributes"].get("repository_id")
+        same_repository = [(node, service) for node, service in endpoints if nodes[service]["attributes"].get("repository_id") == repository]
+        matched = _called_endpoints(request, same_repository, owner)
         if not matched:
             requests[owner] = requests.get(owner, 0) + 1
             continue
-        literal = request["attributes"].get("url_kind") == "literal"
+        # A literal path that fits endpoints of two applications does not say which one it calls.
+        literal = request["attributes"].get("url_kind") == "literal" and len({target for _, target in matched}) == 1
         for endpoint, target in matched:
             kind = "called" if literal else "called-by-pattern"
             link(owner, target, kind, relationship["evidence_ids"] + endpoint.get("evidence_ids", []))

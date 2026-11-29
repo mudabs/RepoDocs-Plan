@@ -1074,8 +1074,21 @@ class ReactAnalyzer:
                 base = self._constant(module, base_name, modules)
                 if base is None or safe_url(base[0]) is None:
                     continue
+                # The helper's own fetch options decide how a caller's method is read: a literal method there wins;
+                # with a second parameter the caller's options may carry one; otherwise fetch's default GET applies.
+                method: str | None = None if len(params) > 1 else "GET"
+                if len(args) > 1:
+                    options = masked[args[1][0]:args[1][1]]
+                    if options.strip().startswith("{"):
+                        brace = args[1][0] + options.index("{")
+                        fields = object_fields(masked, brace, skip_balanced(masked, brace, "{", "}"))
+                        if "method" in fields:
+                            method_token = module.source.string_at(fields["method"][0])
+                            method = method_token.value.upper() if method_token is not None and method_token.kind == "string" else "ANY"
+                    elif len(params) <= 1:
+                        method = "ANY"
                 helpers[match.group(1)] = {"base": safe_url(base[0]), "environment_default": base[1], "base_path": base[2],
-                                           "base_line": base[3], "fetch_line": module.source.line(call.start())}
+                                           "base_line": base[3], "fetch_line": module.source.line(call.start()), "method": method}
                 break
         return helpers
 
@@ -1120,8 +1133,10 @@ class ReactAnalyzer:
                         [span["id"]],
                     ))
                     continue
-                method = "GET"
-                if len(items) > 1:
+                helper_path, helper_name = visible[call.group(1)]
+                helper = helpers[helper_path][helper_name]
+                method = helper["method"] or "GET"
+                if helper["method"] is None and len(items) > 1:
                     second = masked[items[1][0]:items[1][1]]
                     if not second.strip().startswith("{"):
                         method = "ANY"  # an options variable: its method is not known
@@ -1133,8 +1148,6 @@ class ReactAnalyzer:
                             method = method_token.value.upper() if method_token is not None and method_token.kind == "string" else "ANY"
                         elif "..." in second:
                             method = "ANY"  # a spread may carry a method
-                helper_path, helper_name = visible[call.group(1)]
-                helper = helpers[helper_path][helper_name]
                 fetch_span = context.span_evidence(helper_path, helper["fetch_line"])
                 base_span = context.span_evidence(helper["base_path"], helper["base_line"])
                 result.evidence.extend([span, fetch_span, base_span])

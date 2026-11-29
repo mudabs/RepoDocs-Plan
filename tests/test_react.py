@@ -488,3 +488,20 @@ def test_a_helper_without_a_literal_base_or_with_a_changed_path_is_not_followed(
     files["src/lib/api.ts"] = files["src/lib/api.ts"].replace("${API_BASE_URL}${path}", "${API_BASE_URL}/v2${path}")
     ir = single_module_project(tmp_path / "second", capsys, files)
     assert not [node for node in nodes_of(ir, "http_request") if node["attributes"].get("helper")]
+
+
+def test_a_helper_that_fixes_its_own_method_is_not_read_from_the_callers_body(tmp_path: Path, capsys) -> None:
+    files = dict(HELPER_FILES)
+    files["src/lib/api.ts"] = (
+        "const BASE = '/api';\n"
+        "async function post(path: string, body: unknown) {\n"
+        "  return fetch(`${BASE}${path}`, { method: 'POST', body: JSON.stringify(body) });\n"
+        "}\n"
+        "async function get(path: string) {\n  return fetch(`${BASE}${path}`);\n}\n"
+        "export const create = (order: { id: string }) => post('/orders', { id: order.id });\n"
+        "export const list = () => get('/orders');\n"
+    )
+    ir = single_module_project(tmp_path, capsys, files)
+    helper = {node["name"]: node["attributes"] for node in nodes_of(ir, "http_request") if node["attributes"].get("helper")}
+    assert sorted(helper) == ["GET /orders", "POST /orders"]
+    assert helper["POST /orders"]["helper"] == "src/lib/api.ts#post" and helper["POST /orders"]["base_url_environment_default"] is False
