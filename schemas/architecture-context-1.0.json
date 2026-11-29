@@ -4,7 +4,7 @@
   "title": "RepoDocs architecture-discovery context bundle",
   "description": "The redacted, bounded source context a provider receives for architecture discovery (ADR-026). Written to .repodocs/architecture-context.json before any provider is contacted, so it can be reviewed. Holds redacted excerpts, never the unredacted originals.",
   "type": "object",
-  "required": ["context_version", "policy", "source_ir_hash", "snapshots", "inventory", "index", "coverage", "documents", "omitted", "omitted_counts", "omitted_truncated", "usage", "redaction"],
+  "required": ["context_version", "policy", "source_ir_hash", "snapshots", "inventory", "facts", "index", "coverage", "documents", "omitted", "omitted_counts", "omitted_truncated", "usage", "redaction"],
   "additionalProperties": false,
   "$defs": {
     "directoryCounts": {
@@ -18,7 +18,7 @@
     }
   },
   "properties": {
-    "context_version": {"const": "1.0"},
+    "context_version": {"const": "1.1"},
     "source_ir_hash": {"type": "string", "minLength": 1},
     "policy": {
       "type": "object",
@@ -58,9 +58,34 @@
         }
       }
     },
+    "facts": {
+      "type": "object",
+      "description": "The system-view fact graph (#122): applications, data stores and external services, and edges between them, extracted without a model. Denied paths are removed and strings are redacted.",
+      "required": ["note", "nodes", "edges", "truncated"],
+      "additionalProperties": false,
+      "properties": {
+        "note": {"type": "string"},
+        "truncated": {"type": "boolean"},
+        "nodes": {"type": "array", "items": {
+          "type": "object", "required": ["id", "kind", "name"], "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string", "minLength": 1}, "kind": {"enum": ["application", "data-store", "external-service"]},
+            "name": {"type": "string"}, "summary": {"type": "string"}, "repository_id": {"type": "string"}, "root": {"type": "string"},
+            "paths": {"type": "array", "items": {"type": "string"}}
+          }
+        }},
+        "edges": {"type": "array", "items": {
+          "type": "object", "required": ["id", "source", "target", "basis", "kinds", "label"], "additionalProperties": false,
+          "properties": {
+            "id": {"type": "string", "minLength": 1}, "source": {"type": "string"}, "target": {"type": "string"},
+            "basis": {"enum": ["solid", "dashed"]}, "kinds": {"type": "array", "items": {"type": "string"}}, "label": {"type": "string"}
+          }
+        }}
+      }
+    },
     "inventory": {
       "type": "array",
-      "description": "Directory and file names only, bounded by max_inventory_paths and a share of max_context_bytes. Assets and crowded directories are counted, not listed.",
+      "description": "Directory and file names only (the complete list of files when it fits, #122), bounded by max_inventory_paths and a share of max_context_bytes. Assets and crowded directories are counted, not listed.",
       "items": {
         "type": "object",
         "required": ["repository_id", "paths", "truncated", "more_files", "assets"],

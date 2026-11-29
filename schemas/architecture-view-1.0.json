@@ -92,6 +92,7 @@
           "cross_repository": {"type": "boolean"},
           "support": {"$ref": "#/$defs/support"},
           "support_reasons": {"$ref": "#/$defs/supportReasons"},
+          "fact": {"type": "string", "minLength": 1, "description": "The system-view fact edge this connection cites (#122). Citing grants nothing by itself: the engine checks direction and member files."},
           "candidate_id": {"type": "string", "description": "A confirmed cross-repository candidate that this connection restates. Only a confirmed candidate can make a cross-repository connection inferred."}
         }
       }
@@ -125,7 +126,7 @@
     "supportReasons": {
       "type": "array",
       "minItems": 1,
-      "items": {"enum": ["observed-endpoint", "route-in-cited-source", "observed-request-endpoint", "route-on-one-side-only", "confirmed-candidate", "observed-role-facts", "no-checkable-fact", "route-not-in-cited-source", "method-not-in-cited-source", "observed-role-conflict"]}
+      "items": {"enum": ["observed-endpoint", "route-in-cited-source", "observed-request-endpoint", "route-on-one-side-only", "confirmed-candidate", "observed-role-facts", "no-checkable-fact", "route-not-in-cited-source", "method-not-in-cited-source", "observed-role-conflict", "fact-edge", "fact-edge-dashed", "fact-edge-mismatch"]}
     }
   }
 }

@@ -196,6 +196,10 @@ export interface ContextFit {
   opened_files: number
   candidate_files: number
   missing_layers: string[]
+  /** Also sent (#122): whether the file list is complete, and the size of the extracted fact graph. */
+  file_list_complete?: boolean
+  fact_nodes?: number
+  fact_edges?: number
 }
 
 export interface ProviderResponse {

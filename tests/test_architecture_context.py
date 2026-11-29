@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -507,8 +508,9 @@ def test_a_bone_box_shaped_repository_shows_client_api_and_data_access_not_a_lis
     inventory = bundle["inventory"][0]
     assert not any(path.endswith(".svg") for path in inventory["paths"])
     assert {"directory": "templates/images", "count": 200} in inventory["assets"]
-    assert {"directory": "boneset-api/data", "count": 288} in inventory["more_files"]
-    assert len([path for path in inventory["paths"] if path.startswith("boneset-api/data/") and not path.endswith("/")]) == 12
+    # The complete file list fits here, so every data file is listed and nothing is summarized (#122).
+    assert inventory["more_files"] == [] and inventory["truncated"] is False
+    assert len([path for path in inventory["paths"] if path.startswith("boneset-api/data/")]) == 300
     assert "templates/js/api.js" in inventory["paths"] and "boneset-api/server.js" in inventory["paths"]
 
 
@@ -587,7 +589,7 @@ def test_the_inventory_index_and_diagnostics_share_the_total_budget_with_the_exc
     usage = bundle["usage"]
     assert usage["metadata_bytes"] > 0 and usage["reserved_bytes"] > 0
     assert usage["context_bytes"] + usage["metadata_bytes"] + usage["reserved_bytes"] <= 14000
-    metadata = {key: bundle[key] for key in ("inventory", "index", "coverage", "omitted", "omitted_counts", "omitted_truncated")}
+    metadata = {key: bundle[key] for key in ("inventory", "facts", "index", "coverage", "omitted", "omitted_counts", "omitted_truncated")}
     assert sent_size(metadata) == usage["metadata_bytes"]
     assert any(item["reason"] == "budget-exhausted" for item in bundle["omitted"])
 
@@ -777,7 +779,7 @@ def test_documents_and_metadata_are_counted_at_the_size_they_take_inside_a_reque
     assert added == sent_size(document) == len(json.dumps(canonical_json(document), ensure_ascii=False).encode())
     assert added > 2 * len(document["text"].encode()), "quotes, backslashes and newlines are escaped twice on the way out"
     bundle = resolver.bundle()
-    metadata = {key: bundle[key] for key in ("inventory", "index", "coverage", "omitted", "omitted_counts", "omitted_truncated")}
+    metadata = {key: bundle[key] for key in ("inventory", "facts", "index", "coverage", "omitted", "omitted_counts", "omitted_truncated")}
     assert bundle["usage"]["metadata_bytes"] == sent_size(metadata)
 
 
@@ -874,3 +876,44 @@ def test_the_inventory_lists_shallow_entries_first_and_cuts_every_list_to_fit_it
     depths = [path.rstrip("/").count("/") for path in paths]
     assert depths == sorted(depths) and paths[:3] == ["README.md", "a/", "b.js"]
 
+
+
+def test_the_fact_graph_reaches_the_context_counted_validated_and_the_same_as_the_system_view(tmp_path: Path, capsys) -> None:
+    from repodocs.system_view import system_facts
+
+    repository = tmp_path / "spring"
+    shutil.copytree(Path(__file__).resolve().parent / "fixtures" / "spring-boot-repo", repository)
+    root = scanned(tmp_path, capsys, {"spring": repository})
+
+    bundle = bundle_of(root)
+
+    valid(bundle)
+    expected = system_facts(read_ir(root))
+    assert expected and expected["nodes"], "the fixture has an application"
+    assert [node["id"] for node in bundle["facts"]["nodes"]] == [node["id"] for node in expected["nodes"]]
+    assert [edge["id"] for edge in bundle["facts"]["edges"]] == [edge["id"] for edge in expected["edges"]]
+    assert bundle["facts"]["truncated"] is False
+    assert bundle["usage"]["metadata_bytes"] >= sent_size(bundle["facts"])
+
+
+def test_an_application_under_a_denied_directory_is_not_disclosed(tmp_path: Path, capsys, monkeypatch) -> None:
+    import repodocs.architecture.context as context_module
+
+    repository = tmp_path / "spring"
+    shutil.copytree(Path(__file__).resolve().parent / "fixtures" / "spring-boot-repo", repository / "service")
+    root = scanned(tmp_path, capsys, {"spring": repository})
+    shown = resolver_for(root).facts()[0]
+    applications = [node for node in shown["nodes"] if node["kind"] == "application"]
+    assert [node["root"] for node in applications] == ["service"], applications
+
+    monkeypatch.setattr(context_module, "DENIED_DIRECTORIES", context_module.DENIED_DIRECTORIES | {"service"})
+    hidden = resolver_for(root).facts()[0]
+    assert not [node for node in hidden["nodes"] if node["kind"] == "application"]
+    kept = {node["id"] for node in hidden["nodes"]}
+    assert all(edge["source"] in kept and edge["target"] in kept for edge in hidden["edges"])
+
+
+def test_a_file_list_too_large_for_its_share_falls_back_to_counted_directories(tmp_path: Path, capsys) -> None:
+    root = scanned(tmp_path, capsys, {"bonebox": bone_box_repository(tmp_path)}, architecture={"budgets": {"max_context_bytes": 30000}})
+    inventory = bundle_of(root)["inventory"][0]
+    assert inventory["more_files"], "a list that does not fit is summarized, never silently cut"
