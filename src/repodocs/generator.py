@@ -13,6 +13,7 @@ from .erd import build_erd_model, render_erd
 from .errors import OwnershipError, SnapshotError
 from .ir import ir_hash
 from .system_view import ARTIFACT as SYSTEM_ARTIFACT, render_system_view
+from .domain_views import DETAIL_PREFIX as DOMAIN_PREFIX, MAP_ARTIFACT as DOMAIN_MAP_ARTIFACT, render_domain_views
 from .snapshot import read_git_state
 
 
@@ -43,6 +44,8 @@ def optional_generator(path: str) -> str | None:
 
     if path in OPTIONAL_ARTIFACT_GENERATORS:
         return OPTIONAL_ARTIFACT_GENERATORS[path]
+    if path == DOMAIN_MAP_ARTIFACT or ("/" not in path and path.startswith(DOMAIN_PREFIX) and path.endswith(".mmd")):
+        return GENERATOR_NAME
     if "/" not in path and path.startswith(ARCHITECTURE_PREFIX) and path.endswith(ARCHITECTURE_SUFFIXES):
         return ARCHITECTURE_GENERATOR_NAME
     return None
@@ -200,6 +203,12 @@ def _render_diagrams_section(ir: dict[str, Any]) -> list[str]:
             "- `system.mmd`: Applications, data stores and external services with who uses what, drawn only from extracted"
             " facts. Solid edges are imports or configuration; dashed edges are declared dependencies or inferred entity"
             " mappings. Each edge cites its evidence."
+        )
+    if any(node["type"] == "service" and node["attributes"].get("framework") == "Spring Boot" for node in ir.get("nodes", [])):
+        lines.append(
+            "- `domains.mmd` and `domain-<service>-<domain>.mmd`: Spring Boot classes grouped by package below the base"
+            " package; the map shows feature domains and their stronger dependencies, each detail view shows controllers,"
+            " services, repositories and tables, with other domains as stubs."
         )
     if has_tables:
         lines.append("- `erd.mmd`: Entity-relationship diagram generated from static PostgreSQL schema and migrations.")
@@ -746,6 +755,7 @@ def generate_docs(
     system_source = render_system_view(ir)
     if system_source is not None:
         contents[SYSTEM_ARTIFACT] = system_source
+    contents.update(render_domain_views(ir))
     erd_source = render_erd(ir)
     if erd_source is not None:
         contents[ERD_ARTIFACT] = erd_source
