@@ -13,6 +13,8 @@ export function labelOfArtifact(artifactId: string): string {
   if (artifactId === 'overview.mmd') return 'Static overview'
   if (artifactId === 'architecture.mmd') return 'Repository overview'
   if (artifactId === 'system.mmd') return 'System view'
+  if (artifactId === 'domains.mmd') return 'Backend domains'
+  if (artifactId.startsWith('domain-')) return `Domain: ${artifactId.replace(/^domain-|\.mmd$/g, '')}`
   return artifactId
 }
 
@@ -26,8 +28,11 @@ interface Props {
  * Tabs/buttons for switching between available Mermaid diagram artifacts by scope.
  */
 export function ScopeSelector({ artifactIds, selectedArtifactId, onSelect }: Props) {
-  const mmdArtifacts = artifactIds.filter(id => id.endsWith('.mmd'))
-  if (mmdArtifacts.length === 0) {
+  const allMmd = artifactIds.filter(id => id.endsWith('.mmd'))
+  // Domain detail diagrams can be many: offer them in one list instead of one tab each.
+  const domainDetails = allMmd.filter(id => id.startsWith('domain-')).sort()
+  const mmdArtifacts = allMmd.filter(id => !id.startsWith('domain-'))
+  if (allMmd.length === 0) {
     return null
   }
 
@@ -58,6 +63,17 @@ export function ScopeSelector({ artifactIds, selectedArtifactId, onSelect }: Pro
           </button>
         )
       })}
+      {domainDetails.length > 0 && (
+        <select
+          aria-label="Domain detail diagram"
+          value={domainDetails.includes(selectedArtifactId ?? '') ? selectedArtifactId ?? '' : ''}
+          onChange={e => { if (e.target.value) onSelect(e.target.value) }}
+          style={{ padding: '0.35rem 0.5rem', borderRadius: '0.4rem', border: '1px solid #6b7280', fontSize: '0.85rem' }}
+        >
+          <option value="">Domain detail ({domainDetails.length})</option>
+          {domainDetails.map(id => <option key={id} value={id}>{labelOfArtifact(id).replace(/^Domain: /, '')}</option>)}
+        </select>
+      )}
     </div>
   )
 }
