@@ -563,6 +563,29 @@ def test_the_real_page_draws_navigates_zooms_and_loads_nothing(tmp_path: Path, c
     assert report["links"] and all(link.startswith(f"https://github.com/acme/shop/blob/{sha}/") for link in report["links"])
 
 
+def test_the_real_page_draws_an_unsupported_claim_and_its_nodes_still_open_code_at_the_pinned_commit(tmp_path: Path, capsys) -> None:
+    browser_or_skip()
+    root_git, path = make_repository(tmp_path, "shop", "https://github.com/acme/shop")
+    sha = git(root_git, "rev-parse", "HEAD")
+    root, config, ir = scanned(tmp_path, capsys, {"shop": path}, html=True)
+
+    def with_a_made_up_route(message: dict[str, Any]) -> dict[str, Any]:
+        data = full_answer(message)
+        data["connections"][0]["label"] = "DELETE /api/made-up"
+        return data
+
+    view = store(config, ir, with_a_made_up_route)
+    assert [item["support"] for item in view["connections"] if item["label"] == "DELETE /api/made-up"] == ["unsupported"]
+    artifacts, _ = architecture_artifacts(config, ir)
+    assert "(proposed, unsupported: route not in cited source)" in artifacts["architecture-view.mmd"]
+
+    report = run_page(tmp_path, artifacts[HTML_NAME])
+
+    assert report["drawn"] and report["violations"] == [] and report["requests"] == [] and report["dialogs"] == []
+    assert any(item["name"] in report["clicked"] for item in view["components"]), report["clicked"]
+    assert report["links"] and all(link.startswith(f"https://github.com/acme/shop/blob/{sha}/") for link in report["links"])
+
+
 def test_the_real_page_stays_inert_with_hostile_text_and_unlinked_for_uncommitted_content(tmp_path: Path, capsys) -> None:
     browser_or_skip()
     root_git, path = make_repository(tmp_path, "shop", "https://github.com/acme/shop")
