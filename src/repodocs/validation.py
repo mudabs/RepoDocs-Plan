@@ -376,13 +376,14 @@ _ARCH_ID = r"[A-Za-z_][A-Za-z0-9_]*"
 _ARCH_LABEL = r'"[^"<>]*"'
 ARCH_NODE_PATTERN = re.compile(rf"^({_ARCH_ID})(?:\[{_ARCH_LABEL}\]|\[\({_ARCH_LABEL}\)\]|\{{\{{{_ARCH_LABEL}\}}\}}|\(\[{_ARCH_LABEL}\]\))$")
 ARCH_SUBGRAPH_PATTERN = re.compile(rf"^subgraph ({_ARCH_ID})\[{_ARCH_LABEL}\]$")
-ARCH_EDGE_PATTERN = re.compile(rf"^({_ARCH_ID}) (?:-->|-\.->)\|{_ARCH_LABEL}\| ({_ARCH_ID})$")
+# An edge label is optional: an unlabelled edge carries no text at all.
+ARCH_EDGE_PATTERN = re.compile(rf"^({_ARCH_ID}) (?:-->|-\.->)(?:\|{_ARCH_LABEL}\|)? ({_ARCH_ID})$")
 ARCH_CLASSDEF_PATTERN = re.compile(r"^classDef [a-z]+ [a-z-]+:[#a-z0-9 ]+(?:,[a-z-]+:[#a-z0-9 ]+)*$")
 ARCH_CLASS_PATTERN = re.compile(rf"^class ({_ARCH_ID}(?:,{_ARCH_ID})*) [a-z]+$")
 
 
 def validate_architecture_flowchart(lines: list[str]) -> None:
-    """The architecture view grammar: subgraphs, shaped nodes, labelled edges, styles, and comments only."""
+    """The architecture view grammar: subgraphs, shaped nodes, edges with optional quoted labels, styles, and comments only."""
 
     defined: set[str] = set()
     references: list[str] = []
