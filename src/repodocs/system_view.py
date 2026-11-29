@@ -1,0 +1,324 @@
+"""Deterministic system view: applications, data stores and external services, drawn only from System IR facts (#118).
+
+Every node and edge comes from an extracted fact and carries its evidence:
+
+- applications are the detected services (Spring Boot, React with its toolchain);
+- data stores are detected databases, linked to an application by its datasource configuration (observed) or by entity
+  to table mappings (inferred);
+- external services come from a small, reviewed catalog matched on dependency names, on what a module imports, and on
+  configuration keys. A vendor is named only when a dependency or a configuration key names it; test-only libraries
+  never match because the catalog lists production SDKs by exact name or prefix.
+
+Nothing is inferred from file names or prose, and nothing here reads repository files: it projects the System IR.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+from .common import scrub, sha256_text
+
+ARTIFACT = "system.mmd"
+
+
+@dataclass(frozen=True)
+class ExternalService:
+    """One catalog entry. ``dependencies`` match a dependency name exactly, or as a prefix when they end in ':' or '/'."""
+
+    key: str
+    label: str
+    dependencies: tuple[str, ...] = ()
+    config_tokens: tuple[str, ...] = ()
+
+
+# Reviewed catalog. Extend only with production SDKs and configuration tokens that name the service unambiguously.
+CATALOG: tuple[ExternalService, ...] = (
+    ExternalService("clerk", "Clerk (authentication)", ("@clerk/", "com.clerk:"), ("clerk",)),
+    ExternalService("stripe", "Stripe (payments)", ("stripe", "@stripe/", "com.stripe:"), ("stripe",)),
+    ExternalService(
+        "object-storage", "S3-compatible object storage",
+        ("software.amazon.awssdk:s3", "@aws-sdk/client-s3", "aws-sdk", "boto3", "com.amazonaws:aws-java-sdk-s3"),
+        ("s3", "r2"),
+    ),
+    ExternalService("telemetry", "OpenTelemetry collector (telemetry)", ("io.opentelemetry:opentelemetry-exporter-", "@opentelemetry/exporter-"), ("otel",)),
+    ExternalService("redis", "Redis", ("redis", "ioredis", "redis.clients:jedis", "org.springframework.boot:spring-boot-starter-data-redis"), ("redis",)),
+    ExternalService("kafka", "Kafka", ("org.apache.kafka:kafka-clients", "org.springframework.kafka:spring-kafka", "kafkajs"), ("kafka",)),
+    ExternalService("rabbitmq", "RabbitMQ", ("org.springframework.boot:spring-boot-starter-amqp", "amqplib"), ("rabbitmq",)),
+    ExternalService("sentry", "Sentry (error tracking)", ("@sentry/", "io.sentry:"), ("sentry",)),
+)
+# A configuration token that names a specific vendor of a generic service.
+VENDOR_TOKENS = {"object-storage": {"r2": "Cloudflare R2 (S3-compatible object storage)"}}
+DATASOURCE_TOKENS = {"datasource"}
+
+STRENGTH = {"imported": 3, "configured": 3, "mapped": 2, "declared": 1}
+EDGE_LABELS = {"imported": "imports SDK", "configured": "configured", "declared": "declares dependency", "mapped": "maps entities to tables"}
+
+
+@dataclass
+class _Edge:
+    source: str
+    target: str
+    kinds: set[str] = field(default_factory=set)
+    evidence: set[str] = field(default_factory=set)
+    detail: list[str] = field(default_factory=list)
+
+
+def _tokens(key: str) -> set[str]:
+    return {part for part in re.split(r"[.\-_\[\]]+", key.lower()) if part}
+
+
+def _matches_dependency(entry: ExternalService, name: str) -> bool:
+    return any(name.startswith(pattern) if pattern.endswith((":", "/", "-")) else name == pattern for pattern in entry.dependencies)
+
+
+def _quoted(value: str) -> str:
+    return scrub(value).replace('"', "#quot;").replace("<", "#lt;").replace(">", "#gt;")
+
+
+def _key(prefix: str, identity: str) -> str:
+    return f"{prefix}_{sha256_text(identity)[:10]}"
+
+
+def _service_root(service: dict[str, Any], evidence: dict[str, dict[str, Any]]) -> str:
+    """The directory a service's files live under: the package directory, or the path before ``/src/``."""
+
+    directory = service["attributes"].get("package_directory")
+    if isinstance(directory, str):
+        return directory.strip("/")
+    for evidence_id in service.get("evidence_ids", []):
+        path = evidence.get(evidence_id, {}).get("path", "")
+        if "/src/" in path:
+            return path.split("/src/", 1)[0]
+        if "/" in path:
+            return path.rsplit("/", 1)[0]
+    return ""
+
+
+def _owner(path: str, repository: str, roots: list[tuple[str, str, str]]) -> str | None:
+    """The service whose root is the longest prefix of ``path`` in the same repository."""
+
+    best: tuple[int, str] | None = None
+    for service_id, service_repository, root in roots:
+        if service_repository != repository:
+            continue
+        if root == "" or path == root or path.startswith(root + "/"):
+            if best is None or len(root) > best[0]:
+                best = (len(root), service_id)
+    return None if best is None else best[1]
+
+
+def _count(count: int, noun: str) -> str:
+    plural = {"entity": "entities"}.get(noun, noun + "s")
+    return f"{count} {noun if count == 1 else plural}"
+
+
+def _application_label(service: dict[str, Any], root: str, members: list[dict[str, Any]], exposes: dict[str, int]) -> str:
+    attributes = service["attributes"]
+    framework = attributes.get("framework", "service")
+    toolchain = attributes.get("toolchain") or []
+    if framework == "React" and "expo" in toolchain:
+        kind = "React Native (Expo)"
+    elif framework == "React" and "next" in toolchain:
+        kind = "React (Next.js)"
+    else:
+        kind = framework
+    counts = [
+        ("endpoint", sum(exposes.get(item["id"], 0) for item in members)),
+        ("entity", sum(1 for item in members if item["type"] == "class" and item["attributes"].get("stereotype") == "entity")),
+        ("route", sum(1 for item in members if item["type"] == "route")),
+        ("component", sum(1 for item in members if item["type"] == "component")),
+    ]
+    summary = ", ".join(_count(count, label) for label, count in counts if count)
+    parts = [service["name"], kind] + ([f"{root}/"] if root else []) + ([summary] if summary else [])
+    return " · ".join(parts)
+
+
+def render_system_view(ir: dict[str, Any]) -> str | None:
+    """The system view, or None when no application or data store was detected (nothing honest to draw)."""
+
+    nodes = {node["id"]: node for node in ir["nodes"]}
+    evidence = {item["id"]: item for item in ir.get("evidence", [])}
+    services = sorted((node for node in nodes.values() if node["type"] == "service"), key=lambda item: item["id"])
+    databases = sorted((node for node in nodes.values() if node["type"] == "database"), key=lambda item: item["id"])
+    if not services and not databases:
+        return None
+
+    contains: dict[str, list[str]] = {}
+    exposes: dict[str, int] = {}
+    for relationship in ir["relationships"]:
+        if relationship["type"] == "contains":
+            contains.setdefault(relationship["source"], []).append(relationship["target"])
+        elif relationship["type"] == "exposes":
+            exposes[relationship["source"]] = exposes.get(relationship["source"], 0) + 1
+
+    def members(root_id: str) -> list[dict[str, Any]]:
+        found, frontier, seen = [], [root_id], {root_id}
+        while frontier:
+            current = frontier.pop()
+            for target in contains.get(current, []):
+                if target not in seen and target in nodes:
+                    seen.add(target)
+                    found.append(nodes[target])
+                    frontier.append(target)
+        return found
+
+    roots = [(service["id"], service["attributes"].get("repository_id", ""), _service_root(service, evidence)) for service in services]
+    member_owner: dict[str, str] = {}
+    for service in services:
+        for member in members(service["id"]):
+            member_owner.setdefault(member["id"], service["id"])
+    table_database: dict[str, str] = {}
+    for database in databases:
+        for target in contains.get(database["id"], []):
+            table_database[target] = database["id"]
+
+    edges: dict[tuple[str, str], _Edge] = {}
+    external_labels: dict[str, str] = {}
+
+    def link(source: str, target: str, kind: str, evidence_ids: list[str], detail: str | None = None) -> None:
+        edge = edges.setdefault((source, target), _Edge(source, target))
+        edge.kinds.add(kind)
+        edge.evidence.update(evidence_ids)
+        if detail and detail not in edge.detail:
+            edge.detail.append(detail)
+
+    def external(entry: ExternalService, vendor_label: str | None = None) -> str:
+        node_key = f"ext:{entry.key}"
+        current = external_labels.get(node_key)
+        if vendor_label is not None or current is None:
+            external_labels[node_key] = vendor_label or current or entry.label
+        return node_key
+
+    # Dependencies a service's modules import: the strongest use signal for packages.
+    imported: set[tuple[str, str]] = set()
+    for relationship in ir["relationships"]:
+        if relationship["type"] != "imports":
+            continue
+        target = nodes.get(relationship["target"])
+        owner = member_owner.get(relationship["source"])
+        if target is None or target["type"] != "dependency" or owner is None:
+            continue
+        for entry in CATALOG:
+            if _matches_dependency(entry, target["name"]):
+                link(owner, external(entry), "imported", relationship["evidence_ids"], target["name"])
+                imported.add((owner, entry.key))
+
+    # Declared dependencies, attributed per manifest line: one dependency may be declared by several applications.
+    declarations: dict[str, list[str]] = {}
+    for relationship in ir["relationships"]:
+        if relationship["type"] == "depends_on" and nodes.get(relationship["target"], {}).get("type") == "dependency":
+            declarations.setdefault(relationship["target"], []).extend(relationship["evidence_ids"])
+    for node in sorted(nodes.values(), key=lambda item: item["id"]):
+        if node["type"] != "dependency":
+            continue
+        entries = [entry for entry in CATALOG if _matches_dependency(entry, node["name"])]
+        if not entries:
+            continue
+        for evidence_id in sorted(set(node.get("evidence_ids", [])) | set(declarations.get(node["id"], []))):
+            item = evidence.get(evidence_id)
+            if item is None:
+                continue
+            manifest = item["path"]
+            owner = _owner(manifest.rsplit("/", 1)[0] if "/" in manifest else "", item["repository_id"], roots)
+            if owner is None:
+                continue
+            for entry in entries:
+                link(owner, external(entry), "declared", [evidence_id], node["name"])
+
+    # Configuration keys, attributed by file location.
+    for node in sorted(nodes.values(), key=lambda item: item["id"]):
+        if node["type"] != "configuration":
+            continue
+        repository = next((evidence[i]["repository_id"] for i in node.get("evidence_ids", []) if i in evidence), "")
+        owner = _owner(node["name"], repository, roots)
+        if owner is None:
+            continue
+        keys = node["attributes"].get("keys", [])
+        for entry in CATALOG:
+            hits = sorted(key for key in keys if _tokens(key) & set(entry.config_tokens))
+            if not hits:
+                continue
+            vendor = next((label for token, label in VENDOR_TOKENS.get(entry.key, {}).items() if any(token in _tokens(key) for key in hits)), None)
+            link(owner, external(entry, vendor), "configured", node.get("evidence_ids", []), f"{len(hits)} keys in {node['name']}")
+        if any(_tokens(key) & DATASOURCE_TOKENS for key in keys):
+            for database in databases:
+                if database["attributes"].get("repository_id") == repository:
+                    link(owner, database["id"], "configured", node.get("evidence_ids", []), f"datasource in {node['name']}")
+
+    # Entity to table mappings, attributed to the service that holds the entity.
+    mapped: dict[tuple[str, str], set[str]] = {}
+    for relationship in ir["relationships"]:
+        if relationship["type"] != "maps_to":
+            continue
+        owner = member_owner.get(relationship["source"])
+        database = table_database.get(relationship["target"])
+        if owner is None or database is None:
+            continue
+        link(owner, database, "mapped", relationship["evidence_ids"])
+        mapped.setdefault((owner, database), set()).add(relationship["target"])
+    for (owner, database), tables in mapped.items():
+        edges[(owner, database)].detail.append(f"{_count(len(tables), 'table')} mapped (inferred)")
+
+    requests: dict[str, int] = {}
+    for relationship in ir["relationships"]:
+        if relationship["type"] == "requests" and nodes.get(relationship["target"], {}).get("type") == "http_request":
+            owner = member_owner.get(relationship["source"])
+            if owner is not None:
+                requests[owner] = requests.get(owner, 0) + 1
+
+    def ref(evidence_id: str) -> str:
+        item = evidence.get(evidence_id)
+        if not item:
+            return evidence_id
+        location = f"{item['repository_id']}:{item['path']}"
+        if item.get("kind") == "span":
+            location += f":{item['line_start']}-{item['line_end']}"
+        return location
+
+    def refs(evidence_ids: set[str] | list[str]) -> str:
+        return ", ".join(sorted({ref(i) for i in evidence_ids})) or "none"
+
+    keys = {service["id"]: _key("app", service["id"]) for service in services}
+    keys.update({database["id"]: _key("db", database["id"]) for database in databases})
+    keys.update({node_key: _key("ext", node_key) for node_key in external_labels})
+
+    lines = ["flowchart LR", "    %% System view: applications, data stores and external services from extracted facts (deterministic)."]
+    by_repository: dict[str, list[str]] = {}
+    for service in services:
+        by_repository.setdefault(service["attributes"].get("repository_id", ""), []).append(service["id"])
+    for database in databases:
+        by_repository.setdefault(database["attributes"].get("repository_id", ""), []).append(database["id"])
+    for repository in sorted(by_repository):
+        lines.append(f'    subgraph {_key("repo", repository)}["{_quoted(repository or "repository")}"]')
+        for node_id in by_repository[repository]:
+            node = nodes[node_id]
+            if node["type"] == "service":
+                root = next(root for service_id, _, root in roots if service_id == node_id)
+                label = _application_label(node, root, members(node_id), exposes)
+                if requests.get(node_id):
+                    label += f" · {_count(requests[node_id], 'HTTP call site')}, target not resolved"
+                lines.append(f'        {keys[node_id]}["{_quoted(label)}"]')
+            else:
+                attributes = node["attributes"]
+                engine = {"postgresql": "PostgreSQL"}.get(attributes.get("engine", ""), attributes.get("engine", "database"))
+                label = " · ".join([node["name"], engine, _count(int(attributes.get("table_count", 0)), "table")]
+                                   + ([attributes["migration_tool"]] if attributes.get("migration_tool") else []))
+                lines.append(f'        {keys[node_id]}[("{_quoted(label)}")]')
+            lines.append(f"        %% evidence {keys[node_id]}: {refs(node.get('evidence_ids', []))}")
+        lines.append("    end")
+    if external_labels:
+        lines.append('    subgraph external_services["External services"]')
+        for node_key in sorted(external_labels):
+            lines.append(f'        {keys[node_key]}{{{{"{_quoted(external_labels[node_key])}"}}}}')
+        lines.append("    end")
+    for (source, target), edge in sorted(edges.items(), key=lambda item: (keys[item[0][0]], keys[item[0][1]])):
+        strongest = max(edge.kinds, key=lambda kind: STRENGTH[kind])
+        label = EDGE_LABELS[strongest]
+        arrow = "-->" if STRENGTH[strongest] >= 3 else "-.->"
+        lines.append(f"    %% evidence {keys[source]} -> {keys[target]}: {refs(edge.evidence)}")
+        lines.append(f"    %% basis {keys[source]} -> {keys[target]}: {_quoted('; '.join(sorted(edge.kinds)) + ('; ' + '; '.join(edge.detail) if edge.detail else ''))}")
+        lines.append(f'    {keys[source]} {arrow}|"{_quoted(label)}"| {keys[target]}')
+    lines.append("    %% Solid: imported in code or set in configuration. Dashed: declared dependency or inferred entity mapping only.")
+    return "\n".join(lines) + "\n"

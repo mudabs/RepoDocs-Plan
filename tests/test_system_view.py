@@ -1,0 +1,143 @@
+"""The fact-based system view (#118): applications, data stores and external services from System IR facts only."""
+
+from __future__ import annotations
+
+import os
+import re
+from typing import Any
+
+from repodocs.system_view import render_system_view
+
+
+def _evidence(identity: str, path: str, line: int | None = None) -> dict[str, Any]:
+    item = {"id": f"evidence:{identity}", "repository_id": "shop", "path": path, "revision": "a" * 40, "revision_kind": "commit",
+            "content_hash": "b" * 64, "analyzer": "test", "kind": "span" if line else "file"}
+    if line:
+        item.update({"line_start": line, "line_end": line})
+    return item
+
+
+def _node(identity: str, kind: str, name: str, attributes: dict[str, Any], evidence: list[str]) -> dict[str, Any]:
+    return {"id": f"node:{identity}", "type": kind, "name": name, "attributes": attributes, "evidence_ids": [f"evidence:{e}" for e in evidence]}
+
+
+def _rel(identity: str, kind: str, source: str, target: str, evidence: list[str], classification: str = "observed") -> dict[str, Any]:
+    return {"id": f"relationship:{identity}", "type": kind, "source": f"node:{source}", "target": f"node:{target}",
+            "classification": classification, "confidence": 1.0, "evidence_ids": [f"evidence:{e}" for e in evidence]}
+
+
+def _ir() -> dict[str, Any]:
+    """An API, a worker, a web app and a database, wired like EventShare."""
+
+    evidence = [
+        _evidence("api", "backend/src/main/java/shop/Api.java", 5),
+        _evidence("worker", "worker/src/main/java/shop/Worker.java", 5),
+        _evidence("web", "frontend/package.json"),
+        _evidence("db", "backend/src/main/resources/db/migration/V1__init.sql", 1),
+        _evidence("cfg-api", "backend/src/main/resources/application.yml"),
+        _evidence("cfg-worker", "worker/src/main/resources/application.yml"),
+        _evidence("dep-s3", "worker/pom.xml", 40),
+        _evidence("dep-otel", "backend/pom.xml", 60),
+        _evidence("dep-tc", "backend/pom.xml", 70),
+        _evidence("dep-clerk", "frontend/package.json"),
+        _evidence("imp-clerk", "frontend/src/app/layout.tsx", 1),
+        _evidence("map", "backend/src/main/java/shop/Order.java", 3),
+        _evidence("req", "frontend/src/lib/api.ts", 9),
+    ]
+    nodes = [
+        _node("api", "service", "ApiApplication", {"framework": "Spring Boot", "repository_id": "shop"}, ["api"]),
+        _node("worker", "service", "WorkerApplication", {"framework": "Spring Boot", "repository_id": "shop"}, ["worker"]),
+        _node("web", "service", "shop-web", {"framework": "React", "toolchain": ["next"], "package_directory": "frontend", "repository_id": "shop"}, ["web"]),
+        _node("db", "database", "shop database", {"engine": "postgresql", "table_count": 2, "migration_tool": "flyway", "repository_id": "shop"}, ["db"]),
+        _node("orders", "table", "orders", {}, ["db"]),
+        _node("order", "class", "shop.Order", {"stereotype": "entity"}, ["map"]),
+        _node("layout", "module", "frontend/src/app/layout.tsx", {}, ["imp-clerk"]),
+        _node("apimod", "module", "frontend/src/lib/api.ts", {}, ["req"]),
+        _node("call", "http_request", "GET {API_BASE}{path}", {}, ["req"]),
+        _node("cfg-api", "configuration", "backend/src/main/resources/application.yml",
+              {"keys": ["shop.r2.bucket", "shop.r2.endpoint", "shop.stripe.secret-key", "spring.datasource.url"]}, ["cfg-api"]),
+        _node("cfg-worker", "configuration", "worker/src/main/resources/application.yml", {"keys": ["spring.rabbitmq.host"]}, ["cfg-worker"]),
+        _node("s3", "dependency", "software.amazon.awssdk:s3", {"source_manifest": "worker/pom.xml"}, ["dep-s3"]),
+        _node("otel", "dependency", "io.opentelemetry:opentelemetry-exporter-otlp", {"source_manifest": "backend/pom.xml"}, ["dep-otel"]),
+        _node("tc", "dependency", "org.testcontainers:postgresql", {"source_manifest": "backend/pom.xml"}, ["dep-tc"]),
+        _node("clerk", "dependency", "@clerk/nextjs", {"source_manifest": "frontend/package.json"}, ["dep-clerk"]),
+    ]
+    relationships = [
+        _rel("c1", "contains", "db", "orders", ["db"]),
+        _rel("c2", "contains", "api", "order", ["map"]),
+        _rel("c3", "contains", "web", "layout", ["imp-clerk"]),
+        _rel("c4", "contains", "web", "apimod", ["req"]),
+        _rel("m1", "maps_to", "order", "orders", ["map"], "inferred"),
+        _rel("i1", "imports", "layout", "clerk", ["imp-clerk"]),
+        _rel("r1", "requests", "apimod", "call", ["req"]),
+    ]
+    return {"nodes": nodes, "relationships": relationships, "evidence": evidence}
+
+
+def _edges(text: str) -> dict[tuple[str, str], str]:
+    names = {key: label for key, label in re.findall(r'^\s+(\w+)(?:\[\(?|\{\{)"([^"]+)"', text, re.M)}
+    found = {}
+    for source, arrow, target in re.findall(r"^\s+(\w+) (-->|-\.->)\|\"[^\"]*\"\| (\w+)$", text, re.M):
+        found[(names[source].split(" · ")[0], names[target].split(" · ")[0])] = "solid" if arrow == "-->" else "dashed"
+    return found
+
+
+def test_the_view_shows_applications_data_stores_and_evidenced_external_services() -> None:
+    text = render_system_view(_ir())
+    assert text is not None
+    edges = _edges(text)
+    assert edges[("ApiApplication", "shop database")] == "solid", "datasource configuration is observed"
+    assert edges[("ApiApplication", "Cloudflare R2 (S3-compatible object storage)")] == "solid", "r2 keys name the vendor"
+    assert edges[("ApiApplication", "Stripe (payments)")] == "solid"
+    assert edges[("ApiApplication", "OpenTelemetry collector (telemetry)")] == "dashed", "only declared"
+    assert edges[("WorkerApplication", "Cloudflare R2 (S3-compatible object storage)")] == "dashed", "declared SDK, no config"
+    assert edges[("WorkerApplication", "RabbitMQ")] == "solid"
+    assert edges[("shop-web", "Clerk (authentication)")] == "solid", "imported in code"
+    assert "1 HTTP call site, target not resolved" in text
+    assert "React (Next.js)" in text
+
+
+def test_test_only_libraries_and_unnamed_vendors_never_appear() -> None:
+    ir = _ir()
+    text = render_system_view(ir)
+    assert "testcontainers" not in text.lower() and "Testcontainers" not in text
+    # Without r2 keys the storage is not given a vendor name.
+    for node in ir["nodes"]:
+        if node["id"] == "node:cfg-api":
+            node["attributes"]["keys"] = ["shop.stripe.secret-key"]
+    plain = render_system_view(ir)
+    assert "Cloudflare" not in plain and "S3-compatible object storage" in plain
+
+
+def test_every_edge_and_node_cites_evidence_and_output_is_deterministic() -> None:
+    first, second = render_system_view(_ir()), render_system_view(_ir())
+    assert first == second
+    node_keys = re.findall(r'^\s+((?:app|db)_\w+)(?:\[|\[\()"', first, re.M)
+    for key in node_keys:
+        assert re.search(rf"%% evidence {key}: \S", first)
+    for source, target in re.findall(r"^\s+(\w+) (?:-->|-\.->)\|\"[^\"]*\"\| (\w+)$", first, re.M):
+        cited = re.search(rf"%% evidence {source} -> {target}: (.+)$", first, re.M)
+        assert cited and cited.group(1) != "none"
+
+
+def test_no_view_without_an_application_or_data_store() -> None:
+    assert render_system_view({"nodes": [], "relationships": [], "evidence": []}) is None
+
+
+def test_hostile_names_are_escaped() -> None:
+    ir = _ir()
+    ir["nodes"][0]["name"] = 'Api"]; click x "javascript:alert(1)'
+    text = render_system_view(ir)
+    assert 'javascript:alert(1)"' not in text and '"]; click' not in text
+
+
+def test_the_real_renderer_draws_the_view() -> None:
+    if os.environ.get("REPODOCS_REQUIRE_RENDERER") != "1":
+        import pytest
+
+        pytest.skip("set REPODOCS_REQUIRE_RENDERER=1 to check with the pinned Mermaid renderer")
+    from repodocs.architecture.render_check import RENDERED, render, svg_problems
+
+    rendered = render({"system.mmd": render_system_view(_ir())})
+    assert rendered.status == RENDERED, rendered.message
+    assert not svg_problems(rendered.svgs["system.mmd"])

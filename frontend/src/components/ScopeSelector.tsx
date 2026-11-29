@@ -12,6 +12,7 @@ export function labelOfArtifact(artifactId: string): string {
   if (artifactId.startsWith('erd')) return 'Database ERD'
   if (artifactId === 'overview.mmd') return 'Static overview'
   if (artifactId === 'architecture.mmd') return 'Repository overview'
+  if (artifactId === 'system.mmd') return 'System view'
   return artifactId
 }
 

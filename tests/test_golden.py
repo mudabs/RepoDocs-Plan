@@ -294,7 +294,8 @@ def test_diagram_problems_are_detected(runs) -> None:
         o.artifacts["erd.mmd"] = o.artifacts["erd.mmd"].replace("erDiagram", "erDiagram\n    this is not valid mermaid", 1)
 
     corrupted = scored(runs, "postgres", corrupt)
-    assert corrupted["diagrams"]["validity"] == 0.5 and corrupted["diagrams"]["invalid"][0]["artifact"] == "erd.mmd"
+    total = corrupted["diagrams"]["total"]
+    assert corrupted["diagrams"]["validity"] == round((total - 1) / total, 4) and corrupted["diagrams"]["invalid"][0]["artifact"] == "erd.mmd"
     assert "invalid-diagram" in corrupted["failures"]
 
     removed = scored(runs, "postgres", lambda o: o.artifacts.pop("erd.mmd"))

@@ -37,6 +37,7 @@ export function ViewerPage({ jobId, onBack }: Props) {
         const ids = loaded.result?.artifact_ids ?? []
         const firstMmd =
           ids.find(id => id === 'architecture-view.mmd') ??
+          ids.find(id => id === 'system.mmd') ??
           ids.find(id => id.endsWith('.mmd')) ??
           null
         setSelectedArtifact(firstMmd)

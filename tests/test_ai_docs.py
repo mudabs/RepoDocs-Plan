@@ -77,6 +77,7 @@ def test_ai_document_is_separate_provenanced_and_deterministic_output_is_identic
     assert {entry["path"]: entry["generator"] for entry in manifest["artifacts"]} == {
         "architecture.md": "repodocs-deterministic",
         "architecture.mmd": "repodocs-deterministic",
+        "system.mmd": "repodocs-deterministic",
         "architecture-ai.md": "repodocs-ai",
     }
     assert invoke(root, capsys, "validate", "--allow-unresolved")[0] == 0
