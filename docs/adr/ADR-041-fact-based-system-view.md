@@ -28,6 +28,7 @@ Generate `system.mmd`, a deterministic diagram of applications, data stores and 
   - A literal path gives a solid edge. A template path matches only by pattern, so on its own it gives a dashed edge.
   - The label counts both kinds, for example "HTTP: 20 literal, 25 by pattern". The basis comment notes when the base URL is only the default of an environment variable.
   - A method of `ANY` never matches.
+  - Only endpoints in the same repository are matched. A call into another repository stays an ADR-018 candidate until confirmed. A literal path that fits endpoints of two applications is drawn only as a pattern.
   - Whole-segment placeholders such as `{id}` or `{encodeURIComponent(id)}` are compared alike.
 - **Data stores** are database nodes, linked to an application by:
   - its datasource configuration keys (observed, solid edge); or
@@ -64,7 +65,7 @@ The React adapter now follows one kind of request helper. A helper is a function
 
 Each call of the helper, in its module or in a module that imports it by name, becomes an `http_request` site:
 - **Path:** the call's first argument, kept as literal or template text. A query string is dropped. A variable path is reported as a `dynamic-routing` limitation.
-- **Method:** a literal `method` option. With no options, the method is `GET`. An options variable, a spread or a non-literal method gives `ANY`.
+- **Method:** a literal `method` in the helper's own fetch options wins. Otherwise, when the helper takes options, the caller's literal `method` option counts, and with no options the method is `GET`. An options variable, a spread or a non-literal method gives `ANY`.
 - **Evidence:** the call line, the helper's fetch line and the base declaration.
 
 The site's `helper` and `base_url_environment_default` attributes record how it was found. Nothing is executed or substituted.
