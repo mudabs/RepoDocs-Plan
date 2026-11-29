@@ -516,7 +516,10 @@ def test_the_real_renderer_draws_unsupported_claims() -> None:
     result = render(rendered)
     assert result.status == RENDERED, result.message
     assert all(svg_problems(svg) == [] for svg in result.svgs.values())
-    assert "#cf222e" in result.svgs[OVERVIEW_NAME]
+    edges = re.findall(r"<path [^>]*-L_[^>]*>", result.svgs[OVERVIEW_NAME])
+    red = [edge for edge in edges if "stroke:#cf222e" in edge.replace(" ", "")]
+    assert len(edges) == 2 and len(red) == 1, "only the unsupported edge is drawn red"
+    assert "edge-pattern-dotted" in red[0], "and it is dashed"
 
 
 def test_partial_discovery_reason_explicitly_presented_in_notes() -> None:
