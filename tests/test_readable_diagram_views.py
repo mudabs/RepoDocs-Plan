@@ -453,7 +453,7 @@ def test_hostile_markdown_and_mermaid_text_is_safely_sanitized() -> None:
 
 
 # ------------------------------------------------------------------ 6. Grounding, Uncertainty & Stale Behavior
-def test_unsupported_claims_excluded_from_diagram_and_counted_in_notes() -> None:
+def test_unsupported_claims_drawn_marked_and_counted_in_notes() -> None:
     view = make_view(
         "grounding-test",
         [
@@ -466,8 +466,60 @@ def test_unsupported_claims_excluded_from_diagram_and_counted_in_notes() -> None
     text = render_view(view)[OVERVIEW_NAME]
     validate_mermaid(text)
     assert "Supported Service" in text
-    assert "Unsupported Hallucination" not in text
-    assert "1 claim not shown: source facts contradict or do not contain them" in text
+    assert "Unsupported Hallucination (proposed, unsupported)" in text
+    assert re.search(r"^    class \S+ unsupported$", text, re.M)
+    assert "1 claim is proposed and unsupported: source facts contradict or do not contain it" in text
+
+
+def _unsupported_call_view() -> dict[str, Any]:
+    return make_view(
+        "red-test",
+        [{"name": "Web page", "kind": "frontend"}, {"name": "Api", "kind": "backend-service"}, {"name": "Db", "kind": "database"}],
+        [
+            {"source": "Api", "target": "Db", "kind": "reads", "label": "reads"},
+            {"source": "Web page", "target": "Api", "kind": "calls", "label": "GET /api/<b>bones</b>", "classification": "proposed",
+             "support": "unsupported", "support_reasons": ["route-not-in-cited-source"]},
+        ],
+    )
+
+
+def test_an_unsupported_connection_is_dashed_red_and_labelled_with_its_reason() -> None:
+    text = render_view(_unsupported_call_view())[OVERVIEW_NAME]
+    validate_mermaid(text)
+    edges = [line.strip() for line in text.splitlines() if "-->" in line or "-.->" in line]
+    assert " -->|\"reads\"| " in edges[0], "the fact-backed edge stays solid"
+    assert ' -.->|"GET /api/#lt;b#gt;bones#lt;/b#gt; (proposed, unsupported: route not in cited source)"| ' in edges[1], "hostile label stays inert"
+    assert "    linkStyle 1 stroke:#cf222e,stroke-width:2px" in text, "only the unsupported edge is red"
+    assert "legend_unsupported" in text and "verified" not in text.replace("unverified", "")
+
+
+def test_a_grouped_overview_counts_unsupported_connections() -> None:
+    components = [{"name": f"Page {i:02d}", "kind": "frontend"} for i in range(8)] + [{"name": f"Api {i:02d}"} for i in range(8)]
+    connections = [{"source": f"Page {i:02d}", "target": f"Api {i:02d}", "kind": "calls", "classification": "proposed",
+                    "support": "unsupported", "support_reasons": ["method-not-in-cited-source"]} for i in range(8)]
+    text = render_view(make_view("grouped", components, connections))[OVERVIEW_NAME]
+    validate_mermaid(text)
+    assert '"8 connections (proposed) (8 unsupported)"' in text
+    assert re.search(r"^    linkStyle 0 stroke:#cf222e", text, re.M)
+
+
+def test_the_validator_rejects_a_style_for_an_edge_that_does_not_exist() -> None:
+    text = render_view(_unsupported_call_view())[OVERVIEW_NAME].replace("linkStyle 1 ", "linkStyle 1,7 ")
+    with pytest.raises(Exception, match="styles an edge that does not exist"):
+        validate_mermaid(text)
+
+
+def test_the_real_renderer_draws_unsupported_claims() -> None:
+    if not renderer_available():
+        pytest.skip("Mermaid renderer or Chrome not available locally")
+    rendered = render_view(_unsupported_call_view())
+    result = render(rendered)
+    assert result.status == RENDERED, result.message
+    assert all(svg_problems(svg) == [] for svg in result.svgs.values())
+    edges = re.findall(r"<path [^>]*-L_[^>]*>", result.svgs[OVERVIEW_NAME])
+    red = [edge for edge in edges if "stroke:#cf222e" in edge.replace(" ", "")]
+    assert len(edges) == 2 and len(red) == 1, "only the unsupported edge is drawn red"
+    assert "edge-pattern-dotted" in red[0], "and it is dashed"
 
 
 def test_partial_discovery_reason_explicitly_presented_in_notes() -> None:

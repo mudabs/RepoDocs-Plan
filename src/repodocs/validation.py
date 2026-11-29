@@ -380,6 +380,7 @@ ARCH_SUBGRAPH_PATTERN = re.compile(rf"^subgraph ({_ARCH_ID})\[{_ARCH_LABEL}\]$")
 ARCH_EDGE_PATTERN = re.compile(rf"^({_ARCH_ID}) (?:-->|-\.->)(?:\|{_ARCH_LABEL}\|)? ({_ARCH_ID})$")
 ARCH_CLASSDEF_PATTERN = re.compile(r"^classDef [a-z]+ [a-z-]+:[#a-z0-9 ]+(?:,[a-z-]+:[#a-z0-9 ]+)*$")
 ARCH_CLASS_PATTERN = re.compile(rf"^class ({_ARCH_ID}(?:,{_ARCH_ID})*) [a-z]+$")
+ARCH_LINKSTYLE_PATTERN = re.compile(r"^linkStyle (\d+(?:,\d+)*) [a-z-]+:[#a-z0-9 ]+(?:,[a-z-]+:[#a-z0-9 ]+)*$")
 
 
 def validate_architecture_flowchart(lines: list[str]) -> None:
@@ -387,6 +388,8 @@ def validate_architecture_flowchart(lines: list[str]) -> None:
 
     defined: set[str] = set()
     references: list[str] = []
+    styled_edges: list[int] = []
+    edges = 0
     depth = 0
     for line in lines[1:]:
         if line.startswith("%%"):
@@ -408,6 +411,11 @@ def validate_architecture_flowchart(lines: list[str]) -> None:
         edge = ARCH_EDGE_PATTERN.match(line)
         if edge:
             references.extend(edge.groups())
+            edges += 1
+            continue
+        link_style = ARCH_LINKSTYLE_PATTERN.match(line)
+        if link_style:
+            styled_edges.extend(int(index) for index in link_style.group(1).split(","))
             continue
         if ARCH_CLASSDEF_PATTERN.match(line):
             continue
@@ -421,6 +429,8 @@ def validate_architecture_flowchart(lines: list[str]) -> None:
     missing = sorted(set(references) - defined)
     if missing:
         raise ValidationError("Mermaid architecture view references undefined nodes: " + ", ".join(missing))
+    if any(index >= edges for index in styled_edges):
+        raise ValidationError("Mermaid architecture view styles an edge that does not exist")
 
 
 def validate_mermaid(content: str) -> None:
