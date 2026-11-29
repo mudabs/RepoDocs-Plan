@@ -14,7 +14,7 @@ A reviewed diagram assigned backend files to a UI and invented GET /bones and PO
 - Supported means a specific static fact matches: an analyzer-observed role, a matching observed relative-request and endpoint pair with correct method/path, direction and cited member files, or a bound confirmed candidate. It never verifies arbitrary responsibilities or runtime routing.
 - Text co-occurrence, comments, quoted examples and two endpoint declarations cannot establish a call. Generic stacks remain unverified even when route text matches. Do not add broad parsers or a second model to manufacture semantic certainty.
 - Missing role facts stay unverified, including a frontend represented by server-side/SSR files. Names and directories never decide roles; missing frontend facts do not disprove server-rendered UI behavior.
-- Unsupported means the checked excerpts do not contain a claimed route/method, not that the route cannot exist elsewhere. Dynamic prefixes can produce false negatives. Keep those claims and reasons inspectable in the stored view, evidence map and page, but omit them from the default diagram.
+- Unsupported means the checked excerpts do not contain a claimed route/method, not that the route cannot exist elsewhere. Dynamic prefixes can produce false negatives. Keep those claims and reasons inspectable in the stored view, evidence map and page. Since #120 they are also drawn in the default diagram, marked (see the amendment below).
 - Unverified items remain explicitly marked and dashed. Solid styling indicates member inference plus a static fact match, never a correctness badge. Human review under #54 is still required.
 - Cross-repository links still need the existing direction/evidence-bound confirmed candidate to gain support; matching files or repository pairs never substitute for confirmation.
 
@@ -27,3 +27,12 @@ A reviewed diagram assigned backend files to a UI and invented GET /bones and PO
 ## Consequences
 
 Most unsupported frameworks produce unverified architecture, which is honest about their analytical limits. An observed role does not prove a component's responsibility sentence. A static pair does not prove deployed routing. Owner usefulness acceptance and #54 remain open, regardless of schema or renderer success.
+
+## Amendment (2026-11-29, #120, epic #117)
+
+Leaving unsupported claims out made views from weaker models look empty. A reader also could not tell what had been left out without opening the evidence map. Unsupported claims are now drawn instead of omitted:
+- A connection is dashed and red (`linkStyle`, `#cf222e`). Its label ends with "(proposed, unsupported: <reason>)", for example "route not in cited source". A component is outlined red and dashed (class `unsupported`).
+- A grouped overview edge counts its unsupported connections ("(3 unsupported)"). It is red only when all of them are unsupported.
+- The legend gains "Proposed, unsupported by cited source (red dashed)". A note counts the unsupported claims and says the source facts contradict or do not contain them.
+- Nothing else changes. Support is still computed, never taken from the model; fact-backed edges stay solid; no model output is called verified; evidence and links are unchanged.
+- The architecture grammar check accepts `linkStyle` with edge indices that exist, and nothing else new.

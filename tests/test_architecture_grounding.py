@@ -126,16 +126,22 @@ def test_known_supported_facts_stay_supported_and_a_one_sided_call_stays_unverif
     assert (links["POST /api/specimens"]["support"], links["POST /api/specimens"]["support_reasons"]) == ("unverified", ["route-on-one-side-only"])
 
 
-def test_the_default_diagram_omits_unsupported_claims_and_marks_what_is_unchecked(tmp_path: Path, capsys) -> None:
+def test_the_default_diagram_shows_unsupported_claims_marked_with_their_reason(tmp_path: Path, capsys) -> None:
     view, *_ = catalog_view(tmp_path, capsys)
 
     text = render_view(view)["architecture-view.mmd"]
 
-    assert "/bones" not in text and "Specimen UI (unverified)" in text
+    assert "Specimen UI (unverified)" in text
+    unsupported = [line for line in text.splitlines() if "/bones" in line and "-.->" in line]
+    assert len(unsupported) == 2, "both unsupported /bones claims are drawn, dashed"
+    assert all("(proposed, unsupported: route not in cited source)" in line for line in unsupported)
+    assert "verified" not in text.replace("unverified", ""), "model output is never called verified"
+    assert "linkStyle" in text and "stroke:#cf222e" in text
+    assert 'legend_unsupported["Proposed, unsupported by cited source (red dashed)"]' in text
     assert "GET /api/specimens" in text
     assert "Specimen page (unverified)" in text and "POST /api/specimens (unverified)" in text
     assert "Specimen service (" not in text, "a supported component carries no mark"
-    assert "2 claims not shown" in text and "4 shown claims are unverified" in text
+    assert "2 claims are proposed and unsupported" in text and "4 shown claims are unverified" in text
     assert '-.->|"GET /api/specimens (unverified)"|' in text
     assert '-.->|"POST /api/specimens (unverified)"|' in text
 

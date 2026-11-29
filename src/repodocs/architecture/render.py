@@ -20,12 +20,14 @@ OVERVIEW_NAME = "architecture-view.mmd"
 DETAIL_PREFIX = "architecture-view-"
 ALTERNATIVES_NAME = "architecture-view-alternatives.md"
 BANNER = "Model-proposed architecture. Citations are evidence to check, not proof."
-SUPPORT_NOTE = "A solid line means inferred with matching static facts. Role or request matches do not prove responsibilities or runtime behavior."
+SUPPORT_NOTE = "A solid line means inferred with matching static facts. Dashed means proposed; red dashed means proposed and unsupported by the cited source. Role or request matches do not prove responsibilities or runtime behavior."
 CLASS_DEFINITIONS = (
     "classDef inferred stroke:#1f6f43,stroke-width:2px",
     "classDef proposed stroke:#9a6700,stroke-width:2px,stroke-dasharray:5 5",
     "classDef stub stroke:#6e7781,stroke-width:1px,stroke-dasharray:2 2",
+    "classDef unsupported stroke:#cf222e,stroke-width:2px,stroke-dasharray:5 5",
 )
+UNSUPPORTED_LINK_STYLE = "stroke:#cf222e,stroke-width:2px"
 
 
 @dataclass(frozen=True)
@@ -84,13 +86,22 @@ def group_key(repository_id: str, kind: str = "") -> str:
 
 
 def _status(item: dict[str, Any]) -> str:
-    """Drawn as inferred only when it is tied to its own member files and a fact backs it."""
+    """Drawn as inferred only when it is tied to its own member files and a fact backs it; unsupported claims stay visible, marked."""
 
+    if item["support"] == "unsupported":
+        return "unsupported"
     return "inferred" if item["classification"] == "inferred" and item["support"] == "supported" else "proposed"
+
+
+# Short reasons for labels; the full text stays in discovery.SUPPORT_REASONS and the evidence map.
+_SHORT_REASONS = {"route-not-in-cited-source": "route not in cited source", "method-not-in-cited-source": "method not in cited source"}
 
 
 def _suffix(item: dict[str, Any]) -> str:
     marks = []
+    if item["support"] == "unsupported":
+        reasons = [_SHORT_REASONS[reason] for reason in item.get("support_reasons", []) if reason in _SHORT_REASONS]
+        return " (proposed, unsupported" + (f": {'; '.join(reasons)}" if reasons else "") + ")"
     if item["classification"] == "proposed":
         marks.append("proposed")
     if item["support"] == "unverified":
@@ -98,16 +109,6 @@ def _suffix(item: dict[str, Any]) -> str:
     if item["confidence"] == "low":
         marks.append("low confidence")
     return f" ({', '.join(marks)})" if marks else ""
-
-
-def supported_view(view: dict[str, Any]) -> tuple[dict[str, Any], int]:
-    """The view without unsupported claims, and how many were left out. They stay in the stored view and the evidence map."""
-
-    components = [item for item in view["components"] if item["support"] != "unsupported"]
-    known = {item["id"] for item in components}
-    connections = [item for item in view["connections"] if item["support"] != "unsupported" and item["source"] in known and item["target"] in known]
-    hidden = len(view["components"]) - len(components) + len(view["connections"]) - len(connections)
-    return {**view, "components": components, "connections": connections}, hidden
 
 
 def _component_diagram(name: str, view: dict[str, Any], components: list[dict[str, Any]], stubs: list[dict[str, Any]]) -> Diagram:
@@ -183,12 +184,12 @@ def project(view: dict[str, Any]) -> list[Diagram]:
     groups remain concise with the overview alone.
     """
 
-    view, hidden = supported_view(view)
     components = sorted(view["components"], key=lambda item: (item["repository_id"], item["kind"], item["name"], item["id"]))
 
     notes: list[str] = []
-    if hidden:
-        notes.append(f"{hidden} claim{'s' if hidden != 1 else ''} not shown: source facts contradict or do not contain them. They are in the evidence map")
+    unsupported = sum(item["support"] == "unsupported" for item in components + view["connections"])
+    if unsupported:
+        notes.append(f"{unsupported} claim{'s are' if unsupported != 1 else ' is'} proposed and unsupported: source facts contradict or do not contain {'them' if unsupported != 1 else 'it'}. Drawn red and dashed, with the reason")
     unverified = sum(item["support"] == "unverified" for item in components + view["connections"])
     if unverified:
         notes.append(f"{unverified} shown claim{'s are' if unverified != 1 else ' is'} unverified: no observed or literal fact was checked")
@@ -221,7 +222,8 @@ def project(view: dict[str, Any]) -> list[Diagram]:
     else:
         overview = Diagram(OVERVIEW_NAME, notes=notes + [f"Grouped: more than {OVERVIEW_LIMIT} components; see the detail diagrams"])
         for repository, kind, part_num, slice_members in slice_partitions:
-            classification = "inferred" if all(_status(item) == "inferred" for item in slice_members) else "proposed"
+            statuses = {_status(item) for item in slice_members}
+            classification = "inferred" if statuses == {"inferred"} else "unsupported" if statuses == {"unsupported"} else "proposed"
             g_key = group_key(repository, f"{kind}_part_{part_num}" if part_num else kind)
             part_label = f" part {part_num}" if part_num else ""
             sample = " / ".join(item["name"][:28] for item in slice_members[:2])
@@ -235,9 +237,12 @@ def project(view: dict[str, Any]) -> list[Diagram]:
                 counts.setdefault(pair, []).append(link)
         for (source, target), links in sorted(counts.items()):
             inferred = all(_status(item) == "inferred" for item in links)
+            unsupported = sum(_status(item) == "unsupported" for item in links)
             unconfirmed = any(item["cross_repository"] and item["classification"] != "inferred" for item in links)
-            text = f"{len(links)} connection{'s' if len(links) != 1 else ''}" + ("" if inferred else " (proposed)") + (" (unconfirmed)" if unconfirmed else "")
-            overview.edges.append(DiagramEdge(source, target, text, "inferred" if inferred else "proposed", tuple(sorted({key for item in links for key in item["evidence"]})), tuple(sorted(item["id"] for item in links))))
+            text = (f"{len(links)} connection{'s' if len(links) != 1 else ''}" + ("" if inferred else " (proposed)")
+                    + (f" ({unsupported} unsupported)" if unsupported else "") + (" (unconfirmed)" if unconfirmed else ""))
+            classification = "inferred" if inferred else "unsupported" if unsupported == len(links) else "proposed"
+            overview.edges.append(DiagramEdge(source, target, text, classification, tuple(sorted({key for item in links for key in item["evidence"]})), tuple(sorted(item["id"] for item in links))))
 
     diagrams = [overview]
     for (repository, kind), members in sorted(groups.items()):
@@ -295,16 +300,22 @@ def to_mermaid(diagram: Diagram, view: dict[str, Any]) -> str:
         arrow = "-->" if edge.classification == "inferred" else "-.->"
         lines.append(f'    {edge.source} {arrow}|"{label_text(edge.label)}"| {edge.target}')
     lines.extend(f"    {definition}" for definition in CLASS_DEFINITIONS)
-    for classification in ("inferred", "proposed", "stub"):
+    red = [str(index) for index, edge in enumerate(diagram.edges) if edge.classification == "unsupported"]
+    if red:
+        lines.append(f"    linkStyle {','.join(red)} {UNSUPPORTED_LINK_STYLE}")
+    for classification in ("inferred", "proposed", "unsupported", "stub"):
         keys = [node.key for node in diagram.nodes if node.classification == classification]
         if keys:
             lines.append(f"    class {','.join(keys)} {classification}")
     has_stubs = any(node.classification == "stub" for node in diagram.nodes)
+    has_unsupported = any(item.classification == "unsupported" for item in [*diagram.nodes, *diagram.edges])
     is_grouped = any(bool(node.members) for node in diagram.nodes)
     has_omissions = any("not shown" in note or "omitted" in note for note in diagram.notes)
     lines.append('    subgraph legend["Legend"]')
     lines.append('        legend_inferred["Inferred (solid)"]')
     lines.append('        legend_proposed["Proposed / unverified (dashed)"]')
+    if has_unsupported:
+        lines.append('        legend_unsupported["Proposed, unsupported by cited source (red dashed)"]')
     if has_stubs:
         lines.append('        legend_stub["Boundary context (dotted)"]')
     if view.get("status") == "partial":
@@ -316,6 +327,8 @@ def to_mermaid(diagram: Diagram, view: dict[str, Any]) -> str:
     lines.append("    end")
     lines.append("    class legend_inferred inferred")
     lines.append("    class legend_proposed proposed")
+    if has_unsupported:
+        lines.append("    class legend_unsupported unsupported")
     if has_stubs:
         lines.append("    class legend_stub stub")
     if view.get("status") == "partial":
