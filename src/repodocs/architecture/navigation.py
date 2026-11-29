@@ -70,7 +70,7 @@ def evidence_map(
 ) -> dict[str, Any]:
     """Where every component, connection and alternative of a view can be checked, with exact provenance.
 
-    Every component and connection, including those the diagrams omit as unsupported, carries its support level and
+    Every component and connection, including unsupported ones (drawn red and dashed in the diagrams), carries its support level and
     reason codes next to its citations: a citation that resolves is a place to look, not a verdict.
 
     ``alternatives`` follows the order of the view's own list.

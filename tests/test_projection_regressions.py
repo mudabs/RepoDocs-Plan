@@ -145,9 +145,10 @@ def test_reviewed_sources_flow_through_validation_generation_and_evidence(tmp_pa
     assert code == 0 and result["data"]["changed"] is False
 
 
-def test_omissions_stay_visible_with_detailed_comments():
-    view = make_view("repo", [{"name": "Kept"}, {"name": "Hidden", "support": "unsupported"}], [])
+def test_unsupported_claims_stay_visible_with_detailed_comments():
+    view = make_view("repo", [{"name": "Kept"}, {"name": "Doubtful", "support": "unsupported"}], [])
     text = renderer.render_view(view)[renderer.OVERVIEW_NAME]
-    assert 'legend_coverage["Visible coverage limited"]' in text
-    assert "%% note: 1 claim not shown" in text
+    assert 'legend_coverage["Visible coverage limited"]' not in text, "nothing is left out"
+    assert "Doubtful (proposed, unsupported)" in text
+    assert "%% note: 1 claim is proposed and unsupported" in text
     assert "legend_note_" not in text
