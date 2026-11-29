@@ -37,8 +37,8 @@
         ],
         "invalid": [],
         "missing": [],
-        "total": 2,
-        "valid": 2,
+        "total": 3,
+        "valid": 3,
         "validity": 1.0
       },
       "evidence": {
@@ -154,8 +154,8 @@
         ],
         "invalid": [],
         "missing": [],
-        "total": 1,
-        "valid": 1,
+        "total": 2,
+        "valid": 2,
         "validity": 1.0
       },
       "evidence": {
@@ -238,8 +238,8 @@
         ],
         "invalid": [],
         "missing": [],
-        "total": 1,
-        "valid": 1,
+        "total": 2,
+        "valid": 2,
         "validity": 1.0
       },
       "evidence": {

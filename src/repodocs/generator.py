@@ -12,6 +12,7 @@ from .config import ProjectConfig
 from .erd import build_erd_model, render_erd
 from .errors import OwnershipError, SnapshotError
 from .ir import ir_hash
+from .system_view import ARTIFACT as SYSTEM_ARTIFACT, render_system_view
 from .snapshot import read_git_state
 
 
@@ -28,6 +29,7 @@ ERD_ARTIFACT = "erd.mmd"
 OPTIONAL_ARTIFACT_GENERATORS = {
     AI_ARTIFACT: AI_GENERATOR_NAME,
     ERD_ARTIFACT: GENERATOR_NAME,
+    SYSTEM_ARTIFACT: GENERATOR_NAME,
 }
 # Architecture-view artifacts (ADR-026) have names that depend on the view, so they are recognized by
 # prefix. They come from a validated model proposal and carry their own generator label.
@@ -193,6 +195,12 @@ def _render_diagrams_section(ir: dict[str, Any]) -> list[str]:
         "Deterministic diagram generation produces:",
         "- `architecture.mmd`: System architecture and component inventory diagram.",
     ]
+    if any(node["type"] in ("service", "database") for node in ir.get("nodes", [])):
+        lines.append(
+            "- `system.mmd`: Applications, data stores and external services with who uses what, drawn only from extracted"
+            " facts. Solid edges are imports or configuration; dashed edges are declared dependencies or inferred entity"
+            " mappings. Each edge cites its evidence."
+        )
     if has_tables:
         lines.append("- `erd.mmd`: Entity-relationship diagram generated from static PostgreSQL schema and migrations.")
     else:
@@ -735,6 +743,9 @@ def generate_docs(
         "architecture.md": render_markdown(ir),
         "architecture.mmd": render_mermaid(ir),
     }
+    system_source = render_system_view(ir)
+    if system_source is not None:
+        contents[SYSTEM_ARTIFACT] = system_source
     erd_source = render_erd(ir)
     if erd_source is not None:
         contents[ERD_ARTIFACT] = erd_source
