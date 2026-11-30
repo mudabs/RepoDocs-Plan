@@ -150,6 +150,30 @@ This run uses the #122 engine: context 1.1 with the system-view fact graph and t
   - **What it does not add:** detail. Recall stays low on both engines.
   - **Limits:** one run per cell, so these differences are within noise. Total spend for the four runs is $0.25 at the capped price profiles.
 
+## Explaining the deterministic diagrams: EventShare, gpt-5-mini and gpt-6-sol (2026-11-29, #128)
+
+Discovery models drew correct but coarse diagrams, even when given the domain map ([`domain-facts-openai.json`](domain-facts-openai.json)). gpt-5-mini named 2 to 5 of 13 modules, and at an 8,000-token output limit two of three runs failed.
+
+#128 therefore keeps the diagrams deterministic and asks the model to explain them (ADR-044):
+- one or two sentences for each of EventShare's 24 subjects: 4 applications, the database and 19 feature domains;
+- sent in 4 batches, with one engine-chosen excerpt per subject.
+
+Raw results and a verdict for every statement are in [`explain-openai.json`](explain-openai.json).
+
+| Model | Runs | Explained | Inferred (cites its own source) | Verdicts | Cost (3 runs) |
+| --- | --- | --- | --- | --- | --- |
+| gpt-5-mini | 3 | 71 of 72 (1 over-long) | 71 | 70 correct, 1 partly correct | $0.057 |
+| gpt-6-sol | 3 | 72 of 72 | 72 | 72 correct | $0.153 |
+
+- **Review method.** Every statement's cited lines were opened at `93970207`. Each named identifier was checked against the cited span, and each claim beyond a name was read at its line. Examples:
+  - `PlanLimitService.hostHasZipExport`;
+  - nullable `event_memberships.user_id` for anonymous guests;
+  - the purge order in `MediaPurgeJob`;
+  - the worker's `PROCESSING` → `PROCESSED`/`FAILED` status.
+- **The partly correct statement** lists messaging among the API's external services; RabbitMQ belongs to the worker.
+- **What no statement says:** that the worker is excluded from the deployed stack. The excerpts do not show it.
+- **What this is not:** proof of runtime behavior. The statements describe what the cited files show.
+
 ## Owner decision required
 
 Pending. Nothing in this report is a go/no-go, and the owner records the decision on #54.
