@@ -201,6 +201,14 @@ repodocs ai-interpret
 - Usage is bounded per run (ADR-031). Before every request the whole serialized request is checked against `ai.limits.context_window_tokens` (default 4,096 for Ollama and OpenAI, 200,000 for Anthropic) plus its reserved output; a request that does not fit is refused and nothing is sent. Optional `ai.limits` (`request_output_tokens`, `max_requests` up to 6, `max_count_requests`, `max_input_tokens`, `max_output_tokens`, `max_cost_usd`) can only lower the hard ceilings, and `ai.effort` (`low`, `medium` or `high`, Anthropic and OpenAI) is sent only when you set it. Cost limits need `ai.prices`, a versioned rate profile you supply for one provider and model in US dollars per million tokens, with all four rates; RepoDocs ships no prices. Token counts are provider counts where the provider offers them (Anthropic and OpenAI, after consent); otherwise a request is bounded at one token per byte, which is a bound and not a count and is often several times larger than the real number. Usage a provider did not report stays reserved at its worst case, never zero, and reported usage past a cap stops the run. `ai-interpret` and `architecture discover` print a `usage` summary (charged tokens and cost, estimated maximum cost, remaining allowance, stop reason) and write `.repodocs/receipts/*.json`. An Ollama prompt larger than its window is refused instead of being truncated silently; raise `ai.limits.context_window_tokens` to what your model supports, or lower the discovery context budgets.
 
 After `ai-interpret`, run `repodocs generate` to add **`architecture-ai.md`**.
+
+`repodocs architecture explain` (#128) asks the configured provider to explain the deterministic system and domain diagrams. You get one or two sentences per application, data store and backend feature domain.
+
+- **Subjects** are chosen by RepoDocs.
+- **Batches:** they are sent six at a time, each with up to one excerpt from the subject's own directory.
+- **Grounding:** a statement is `inferred` only when it cites that excerpt; otherwise it is `proposed`.
+- **Consent and limits:** it needs the same external and source-excerpt consent as discovery, and uses the same usage limits and receipts.
+- **Output:** `repodocs generate` then adds **`architecture-view-explanations.md`**. It is left out when the scan has changed since the explanations were made.
 It separates inferred interpretations from proposals and records citations,
 provider/model provenance, the bundle hash, and the IR hash. Model text is
 escaped prose, not executable HTML or Markdown links. The deterministic
