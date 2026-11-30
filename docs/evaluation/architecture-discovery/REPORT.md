@@ -132,7 +132,7 @@ This run uses the #122 engine: context 1.1 with the system-view fact graph and t
 | gpt-6-sol | 3 | 96,966 / 6,352 | $0.127 | 1.00 / 0.21 (6 of 28) | 3 of 68 | 0.50 / 0.04 |
 
 - **Fact citations work as designed.** Both models cited fact edges for the web-to-API, mobile-to-API and API-to-database links, and the engine marked those supported (`fact-edge`). Citations to external-service edges were checked and stayed unverified (`fact-edge-mismatch`), as ADR-043 specifies.
-- **Hand review:** 12 of 13 proposed edges are correct and 1 is partly correct (the worker's database use is understated). None is wrong.
+- **Hand review** (judged against the owner's expected list (including the source lines it cites) and the extracted facts; the source lines were not reopened for each edge): 12 of 13 proposed edges are correct and 1 is partly correct (the worker's database use is understated). None is wrong.
 - **Recall is the weakness.** The models propose six or seven coarse components. The expected list names the API's 13 modules, the gateways and monitoring.
 - **Scorer fix.** The matcher broke ties between nested expected components by name. It now prefers the most specific one. gpt-5-mini's scores as run were component P 0.86 / R 0.21 and 0 connections covered; the table shows the corrected scores. No model call was repeated.
 - **Baseline: the same models on the engine without #122.** Owner-approved, same checkout, caps and corrected matcher.

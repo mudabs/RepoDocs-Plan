@@ -149,7 +149,7 @@
       "status": "failed: same output limit as domains-1"
     }
   ],
-  "hand_review": "Every proposed edge of the four stored views was checked against the source: 16 correct, 1 partly correct, 0 wrong.",
+  "hand_review": "Every proposed edge of the four stored views was judged against the owner's expected list (including the source lines it cites) and the extracted facts; the source lines were not reopened for each edge: 16 correct, 1 partly correct, 0 wrong.",
   "result": "Not met. The domain map with the per-domain prompt makes gpt-5-mini name 2 to 5 of 13 API modules (6 to 9 of 28 expected components, against 4 to 8 on the #122 engine) once the output limit is 16,000 tokens; at 8,000, two of three runs failed. Edges stay correct and mostly fact-supported. The model does not reliably describe the backend at module level.",
   "total_cost_usd_at_profile": "0.105841",
   "retry_16k": {
