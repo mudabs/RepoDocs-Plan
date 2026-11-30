@@ -1,0 +1,860 @@
+{
+  "name": "eventshare",
+  "source": {
+    "repository": "https://github.com/mudabs/EventShare",
+    "revision": "93970207969ecdb9b35cf5c1f8e811ef930a2a55",
+    "revision_date": "2026-10-05",
+    "license": "Proprietary. All rights reserved. See README.md, License.",
+    "stack": "Next.js 15, React and TypeScript web client with Tailwind CSS, React Query, Zustand and Clerk. Expo/React Native guest client. Java 25 and Spring Boot 3.5 API with Spring Security, JPA, Flyway and PostgreSQL 16. AWS SDK v2 accesses Cloudflare R2. Thumbnailator and ffmpeg derive previews. Stripe handles billing. Docker Compose and nginx run the stack, GitHub Actions builds and deploys it, and optional Prometheus and Grafana expose metrics."
+  },
+  "written": "2026-11-29, adopted by the owner. Written from the tracked implementation, configuration and project documentation at the specified Git revision. Evidence points to repository-relative lines at that revision. The Spring Boot API is the deployment boundary for its listed libraries and jobs. Client-to-API edges describe logical requests through the configured base URL. Edges from the deferred worker describe retained code only. External services are scored through the file that integrates them. No generated architecture diagrams or live deployment inspection were used.",
+  "components": [
+    {
+      "name": "Web application",
+      "kind": "frontend",
+      "members": [
+        "frontend/**"
+      ],
+      "inspected": "frontend/src/app/layout.tsx:49. Next.js pages serve guests, hosts and administrators. The browser runs the upload and download flows. frontend/public/sw.js:26. The service worker bypasses API and cross-origin requests."
+    },
+    {
+      "name": "Expo mobile client",
+      "kind": "frontend",
+      "members": [
+        "mobile/**"
+      ],
+      "inspected": "mobile/src/lib/api.ts:18. The mobile client uses a configurable REST base URL and implements the guest event flow. mobile/app/host.tsx:19. The basic host screen also accepts a manually supplied token to create an event."
+    },
+    {
+      "name": "Host nginx",
+      "kind": "configuration",
+      "members": [
+        "deploy/nginx/**"
+      ],
+      "inspected": "deploy/nginx/eventshare.conf:8. The VPS site forwards incoming traffic to the loopback Compose listener."
+    },
+    {
+      "name": "Application gateway",
+      "kind": "configuration",
+      "members": [
+        "infra/nginx/**"
+      ],
+      "inspected": "infra/nginx/conf.d/default.conf:40. Container nginx dispatches requests to the API, web application and monitoring UI."
+    },
+    {
+      "name": "Spring Boot API",
+      "kind": "api",
+      "members": [
+        "backend/**"
+      ],
+      "inspected": "backend/src/main/resources/application.yml:6. One deployable contains the HTTP controllers, domain services, persistence and scheduled jobs listed below."
+    },
+    {
+      "name": "Identity and access",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/common/security/**",
+        "backend/src/main/java/com/eventshare/api/config/SecurityConfig.java",
+        "backend/src/main/java/com/eventshare/api/user/**",
+        "backend/src/main/java/com/eventshare/api/me/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/common/security/CurrentUserService.java:30. Spring Security validates host tokens and resolves local user records and roles."
+    },
+    {
+      "name": "Events and memberships",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/event/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/event/EventService.java:37. Owns events, invite codes, guest memberships, settings and gallery covers."
+    },
+    {
+      "name": "Media and gallery",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/media/*.java",
+        "backend/src/main/java/com/eventshare/api/media/dto/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaService.java:169. Reserves uploads, verifies completion, detects exact duplicates, lists gallery items and checks uploader membership on guest deletion. backend/src/main/java/com/eventshare/api/media/MediaService.java:210. Completion queues work by changing the stored media status. backend/src/main/java/com/eventshare/api/media/MediaService.java:303. Guest self-delete compares the uploader membership ID."
+    },
+    {
+      "name": "Moderation and reporting",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/report/**",
+        "backend/src/main/java/com/eventshare/api/media/MediaModeration*.java"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:39. Records reports, hides qualifying items for review and supports host moderation. backend/src/main/java/com/eventshare/api/report/MediaReportService.java:83. Qualifying reports hide media for host review."
+    },
+    {
+      "name": "Storage adapter",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/media/r2/**",
+        "backend/src/main/java/com/eventshare/api/config/R2Config.java"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/r2/R2StorageService.java:62. Signs upload, display and attachment URLs and provides object operations to server-side jobs."
+    },
+    {
+      "name": "Media processing",
+      "kind": "background-job",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/media/processing/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/processing/MediaWorkQueue.java:42. Scheduled work inside the API claims eligible rows, generates image thumbnails or video posters and persists the result. backend/src/main/java/com/eventshare/api/media/processing/ImageThumbnailer.java:33. Image previews use Thumbnailator. backend/src/main/java/com/eventshare/api/media/processing/VideoThumbnailer.java:79. Video processing invokes external media tools."
+    },
+    {
+      "name": "Plans and entitlements",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/subscription/**",
+        "backend/src/main/java/com/eventshare/api/promo/**",
+        "backend/src/main/java/com/eventshare/api/whitelist/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:31. Resolves limits from plans, subscriptions and overrides, and supports promo redemptions."
+    },
+    {
+      "name": "Billing",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/billing/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:111. Creates hosted checkout and portal sessions and applies verified payment events."
+    },
+    {
+      "name": "Analytics",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/analytics/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:46. Collects event visits and aggregates membership, upload and storage information for dashboards."
+    },
+    {
+      "name": "Administration",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/admin/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/admin/AdminService.java:42. Manages users, events and entitlements and exposes platform and process metrics."
+    },
+    {
+      "name": "Audit trail",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/audit/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/audit/AuditService.java:17. Persists records of application actions."
+    },
+    {
+      "name": "Privacy retention jobs",
+      "kind": "background-job",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/privacy/**"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:123. Scheduled jobs purge expired deleted media and events and clear old audit IP addresses."
+    },
+    {
+      "name": "Demo lifecycle and guardrails",
+      "kind": "library",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/demo/**",
+        "scripts/demo-up.*",
+        "demo.cmd"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/demo/DemoLifecycle.java:54. Seeds showcase data, resets it on schedule or admin request and enforces demo-specific restrictions."
+    },
+    {
+      "name": "PostgreSQL",
+      "kind": "database",
+      "members": [
+        "backend/src/main/resources/db/migration/**"
+      ],
+      "inspected": "docker-compose.yml:35. Stores application records, local identities, audit history and media processing state. Flyway versions the schema. backend/src/main/resources/db/migration/V1__init.sql:106. Media rows reference objects and track their lifecycle."
+    },
+    {
+      "name": "Cloudflare R2",
+      "kind": "storage",
+      "members": [
+        "scripts/check-r2.sh"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/r2/R2StorageService.java:145. S3-compatible bucket for uploaded originals and derived images."
+    },
+    {
+      "name": "Clerk",
+      "kind": "external-service",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/common/security/ClerkUserClient.java"
+      ],
+      "inspected": "backend/src/main/resources/application.yml:37. Identity provider for signed-in users and provisioning of demo identities."
+    },
+    {
+      "name": "Stripe",
+      "kind": "external-service",
+      "members": [
+        "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:33. Hosts checkout and billing portal sessions and delivers payment events."
+    },
+    {
+      "name": "Unsplash image CDN",
+      "kind": "external-service",
+      "members": [
+        "frontend/src/lib/stockImages.ts"
+      ],
+      "inspected": "frontend/src/lib/stockImages.ts:12. Supplies stock preview images used by the landing page."
+    },
+    {
+      "name": "Prometheus",
+      "kind": "other",
+      "members": [
+        "infra/prometheus/**"
+      ],
+      "inspected": "infra/prometheus/prometheus.yml:14. Optional metrics scraper with application monitoring rules."
+    },
+    {
+      "name": "Grafana",
+      "kind": "other",
+      "members": [
+        "infra/grafana/**"
+      ],
+      "inspected": "infra/grafana/provisioning/datasources/datasource.yml:7. Optional dashboard UI with a provisioned Prometheus data source."
+    },
+    {
+      "name": "Build and deployment",
+      "kind": "configuration",
+      "members": [
+        ".github/workflows/**",
+        "scripts/deploy-*",
+        "docker-compose*.yml",
+        "backend/Dockerfile",
+        "frontend/Dockerfile"
+      ],
+      "inspected": ".github/workflows/deploy.yml:38. GitHub Actions verifies the active applications and invokes the VPS Compose deployment. .github/workflows/deploy.yml:20. Automatic deployment follows successful CI. scripts/deploy-prod.sh:23. The deployment script starts the Compose stack."
+    },
+    {
+      "name": "Deferred worker",
+      "kind": "backend-service",
+      "members": [
+        "worker/**"
+      ],
+      "inspected": "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:17. Retained standalone implementation with photo and video queue consumers. Excluded from the deployed stack. docker-compose.override.yml:10. The deployed stack omits the standalone worker and broker."
+    },
+    {
+      "name": "Deferred RabbitMQ broker",
+      "kind": "other",
+      "members": [
+        "infra/rabbitmq/**"
+      ],
+      "inspected": "worker/src/main/java/com/eventshare/worker/config/RabbitConfig.java:30. Broker topology for the retained worker. Absent from the active Compose services."
+    }
+  ],
+  "relationships": [
+    {
+      "source": "Host nginx",
+      "target": "Application gateway",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "deploy/nginx/eventshare.conf:8"
+    },
+    {
+      "source": "Application gateway",
+      "target": "Web application",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "infra/nginx/conf.d/default.conf:79"
+    },
+    {
+      "source": "Application gateway",
+      "target": "Spring Boot API",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "infra/nginx/conf.d/default.conf:49"
+    },
+    {
+      "source": "Application gateway",
+      "target": "Grafana",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "infra/nginx/conf.d/default.conf:58"
+    },
+    {
+      "source": "Web application",
+      "target": "Spring Boot API",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "frontend/src/lib/api.ts:33"
+    },
+    {
+      "source": "Expo mobile client",
+      "target": "Spring Boot API",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "mobile/src/lib/api.ts:18"
+    },
+    {
+      "source": "Web application",
+      "target": "Cloudflare R2",
+      "kinds": [
+        "writes",
+        "reads"
+      ],
+      "inspected": "frontend/src/lib/api.ts:100; frontend/src/lib/download.ts:118"
+    },
+    {
+      "source": "Expo mobile client",
+      "target": "Cloudflare R2",
+      "kinds": [
+        "writes",
+        "reads"
+      ],
+      "inspected": "mobile/app/event/[code].tsx:68; mobile/app/event/[code].tsx:142"
+    },
+    {
+      "source": "Web application",
+      "target": "Clerk",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "frontend/src/app/layout.tsx:49"
+    },
+    {
+      "source": "Web application",
+      "target": "Stripe",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "frontend/src/components/PricingPlans.tsx:37"
+    },
+    {
+      "source": "Web application",
+      "target": "Unsplash image CDN",
+      "kinds": [
+        "renders"
+      ],
+      "inspected": "frontend/src/app/page.tsx:7"
+    },
+    {
+      "source": "Identity and access",
+      "target": "Clerk",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/common/security/ClerkUserClient.java:27"
+    },
+    {
+      "source": "Identity and access",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/common/security/CurrentUserService.java:86"
+    },
+    {
+      "source": "Events and memberships",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/event/EventService.java:87"
+    },
+    {
+      "source": "Events and memberships",
+      "target": "Storage adapter",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/event/EventService.java:142"
+    },
+    {
+      "source": "Events and memberships",
+      "target": "Plans and entitlements",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/event/EventService.java:44"
+    },
+    {
+      "source": "Events and memberships",
+      "target": "Audit trail",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/event/EventService.java:3"
+    },
+    {
+      "source": "Events and memberships",
+      "target": "Demo lifecycle and guardrails",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/event/EventService.java:45"
+    },
+    {
+      "source": "Media and gallery",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaService.java:167"
+    },
+    {
+      "source": "Media and gallery",
+      "target": "Storage adapter",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaService.java:194"
+    },
+    {
+      "source": "Media and gallery",
+      "target": "Plans and entitlements",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaService.java:65"
+    },
+    {
+      "source": "Media and gallery",
+      "target": "Demo lifecycle and guardrails",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaService.java:66"
+    },
+    {
+      "source": "Media and gallery",
+      "target": "Analytics",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaController.java:91"
+    },
+    {
+      "source": "Media and gallery",
+      "target": "Audit trail",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaService.java:3"
+    },
+    {
+      "source": "Moderation and reporting",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:76"
+    },
+    {
+      "source": "Moderation and reporting",
+      "target": "Storage adapter",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaModerationService.java:79"
+    },
+    {
+      "source": "Moderation and reporting",
+      "target": "Audit trail",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:3"
+    },
+    {
+      "source": "Storage adapter",
+      "target": "Cloudflare R2",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/r2/R2StorageService.java:137"
+    },
+    {
+      "source": "Media processing",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/processing/MediaWorkQueue.java:58"
+    },
+    {
+      "source": "Media processing",
+      "target": "Storage adapter",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/processing/MediaProcessingService.java:88"
+    },
+    {
+      "source": "Plans and entitlements",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/promo/PromoService.java:73"
+    },
+    {
+      "source": "Plans and entitlements",
+      "target": "Audit trail",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/promo/PromoService.java:3"
+    },
+    {
+      "source": "Billing",
+      "target": "Stripe",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:118"
+    },
+    {
+      "source": "Stripe",
+      "target": "Billing",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/billing/BillingController.java:41"
+    },
+    {
+      "source": "Billing",
+      "target": "Plans and entitlements",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/billing/BillingService.java:69"
+    },
+    {
+      "source": "Billing",
+      "target": "Demo lifecycle and guardrails",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/billing/BillingService.java:23"
+    },
+    {
+      "source": "Analytics",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:77"
+    },
+    {
+      "source": "Administration",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/admin/AdminService.java:82"
+    },
+    {
+      "source": "Administration",
+      "target": "Plans and entitlements",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/admin/AdminService.java:102"
+    },
+    {
+      "source": "Administration",
+      "target": "Audit trail",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/admin/AdminService.java:7"
+    },
+    {
+      "source": "Audit trail",
+      "target": "PostgreSQL",
+      "kinds": [
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/audit/AuditService.java:35"
+    },
+    {
+      "source": "Privacy retention jobs",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/privacy/AuditIpRetentionJob.java:32"
+    },
+    {
+      "source": "Privacy retention jobs",
+      "target": "Storage adapter",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:123"
+    },
+    {
+      "source": "Demo lifecycle and guardrails",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/demo/DemoSeeder.java:29"
+    },
+    {
+      "source": "Demo lifecycle and guardrails",
+      "target": "Storage adapter",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/demo/DemoSeeder.java:470"
+    },
+    {
+      "source": "Demo lifecycle and guardrails",
+      "target": "Clerk",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/demo/DemoSeeder.java:185"
+    },
+    {
+      "source": "Prometheus",
+      "target": "Spring Boot API",
+      "kinds": [
+        "reads"
+      ],
+      "inspected": "infra/prometheus/prometheus.yml:16"
+    },
+    {
+      "source": "Grafana",
+      "target": "Prometheus",
+      "kinds": [
+        "reads"
+      ],
+      "inspected": "infra/grafana/provisioning/datasources/datasource.yml:7"
+    },
+    {
+      "source": "Deferred worker",
+      "target": "Deferred RabbitMQ broker",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:17"
+    },
+    {
+      "source": "Build and deployment",
+      "target": "Web application",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": ".github/workflows/ci.yml:46"
+    },
+    {
+      "source": "Build and deployment",
+      "target": "Spring Boot API",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": ".github/workflows/ci.yml:24"
+    },
+    {
+      "source": "Deferred worker",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:59"
+    },
+    {
+      "source": "Deferred worker",
+      "target": "Cloudflare R2",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:80"
+    },
+    {
+      "source": "Build and deployment",
+      "target": "Application gateway",
+      "kinds": [
+        "calls"
+      ],
+      "inspected": "scripts/deploy-prod.sh:28"
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Identity and access",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/common/security/CurrentUserService.java:30. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Events and memberships",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/event/EventService.java:37. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Media and gallery",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/MediaService.java:169. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Moderation and reporting",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:39. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Storage adapter",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/r2/R2StorageService.java:62. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Media processing",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/media/processing/MediaWorkQueue.java:42. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Plans and entitlements",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:31. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Billing",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:111. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Analytics",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:46. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Administration",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/admin/AdminService.java:42. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Audit trail",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/audit/AuditService.java:17. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Privacy retention jobs",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:123. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Demo lifecycle and guardrails",
+      "kinds": [
+        "depends-on"
+      ],
+      "inspected": "backend/src/main/java/com/eventshare/api/demo/DemoLifecycle.java:54. In-process API module."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "PostgreSQL",
+      "kinds": [
+        "reads",
+        "writes"
+      ],
+      "inspected": "backend/src/main/resources/application.yml:6"
+    }
+  ],
+  "not_established": [
+    {
+      "source": "Media and gallery",
+      "target": "Deferred RabbitMQ broker",
+      "why": "Upload completion sets the PostgreSQL media status to UPLOADED. MediaService explicitly documents that it publishes no broker message."
+    },
+    {
+      "source": "Deferred worker",
+      "target": "Media processing",
+      "why": "These are alternative implementations. The deployed scheduler invokes its own processor inside the API process."
+    },
+    {
+      "source": "Cloudflare R2",
+      "target": "Media processing",
+      "why": "R2 does not trigger processing by webhook or bucket notification. The scheduler polls PostgreSQL for eligible rows."
+    },
+    {
+      "source": "Web application",
+      "target": "PostgreSQL",
+      "why": "The web application uses HTTP API routes. Database access belongs to the backend."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Web application",
+      "why": "Bulk ZIP downloads are assembled in the browser from signed originals. There is no API-to-browser ZIP streaming path."
+    },
+    {
+      "source": "Spring Boot API",
+      "target": "Prometheus",
+      "why": "Prometheus initiates scrapes of the API actuator endpoint. The API does not push samples to Prometheus."
+    },
+    {
+      "source": "Grafana",
+      "target": "PostgreSQL",
+      "why": "The provisioned dashboard data source is Prometheus. Application metrics are not read directly from PostgreSQL by Grafana."
+    },
+    {
+      "source": "Expo mobile client",
+      "target": "Clerk",
+      "why": "The implemented anonymous mobile guest flow joins by invite code and uses membership information. It does not require a Clerk sign-in."
+    },
+    {
+      "source": "Host nginx",
+      "target": "Spring Boot API",
+      "why": "The supplied host nginx site forwards to the application gateway on loopback. The container gateway selects the API upstream."
+    }
+  ]
+}

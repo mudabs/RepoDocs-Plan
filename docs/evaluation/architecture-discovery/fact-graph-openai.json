@@ -1,0 +1,314 @@
+{
+  "issue": "#122",
+  "subject": "eventshare",
+  "source_revision": "93970207969ecdb9b35cf5c1f8e811ef930a2a55",
+  "engine": "feat/model-on-facts-122 (context 1.1, prompt 1.1), run from source with run_benchmark.py",
+  "expected": "expected/eventshare.json (adopted by the owner on 2026-11-29)",
+  "approval": "Owner approved gpt-5-mini and gpt-6-sol with a $2 total cap. Caps were set per run with conservative price profiles: $0.40 for gpt-5-mini (0.25/2.00/0.025 USD per million input/output/cached tokens) and $1.50 for gpt-6-sol (4.00/20.00/0.40, the highest published Sol rates).",
+  "runs": [
+    {
+      "model": "gpt-5-mini",
+      "served_model": "gpt-5-mini-2025-08-07",
+      "status": "complete",
+      "requests": 1,
+      "input_tokens": 21676,
+      "output_tokens": 7611,
+      "cost_usd_at_profile": "0.020641",
+      "discover_s": 74.7,
+      "rejected_by_validation": {
+        "malformed-alternative": 1,
+        "unknown-evidence": 1
+      },
+      "scores_as_run": {
+        "components": {
+          "precision": 0.8571,
+          "recall": 0.2143
+        },
+        "connections": {
+          "covered": 0,
+          "precision": 0.0,
+          "recall": 0.0
+        }
+      },
+      "scores_corrected_matcher": {
+        "components": {
+          "precision": 1.0,
+          "recall": 0.25,
+          "found": 7,
+          "expected": 28
+        },
+        "connections": {
+          "covered": 5,
+          "expected": 68,
+          "precision": 0.7143,
+          "recall": 0.0735
+        }
+      },
+      "connections": [
+        {
+          "edge": "Web frontend (Next.js) -> Cloudflare R2 (object storage)",
+          "kind": "reads",
+          "support": "unverified",
+          "fact": null,
+          "scored": "unexpected",
+          "verdict": "correct",
+          "note": "Browsers download originals from signed R2 URLs (frontend/src/lib/download.ts). Scored unexpected only because the model's R2 component holds the backend R2 adapter files, which map to Storage adapter."
+        },
+        {
+          "edge": "Web frontend (Next.js) -> EventShare API (backend)",
+          "kind": "calls",
+          "support": "supported (fact-edge)",
+          "fact": "app_8a519867b9->app_61318e5f25",
+          "scored": "supported",
+          "verdict": "correct"
+        },
+        {
+          "edge": "EventShare API (backend) -> eventshare database",
+          "kind": "reads",
+          "support": "supported (fact-edge)",
+          "fact": "app_61318e5f25->db_428bbe10a0",
+          "scored": "supported",
+          "verdict": "correct"
+        },
+        {
+          "edge": "Mobile app (Expo) -> EventShare API (backend)",
+          "kind": "calls",
+          "support": "supported (fact-edge)",
+          "fact": "app_fc5558494e->app_61318e5f25",
+          "scored": "supported",
+          "verdict": "correct"
+        },
+        {
+          "edge": "EventShare API (backend) -> Cloudflare R2 (object storage)",
+          "kind": "writes",
+          "support": "unverified (fact-edge-mismatch)",
+          "fact": "app_61318e5f25->ext_72699445b0",
+          "scored": "wrong-kind",
+          "verdict": "correct",
+          "note": "The API writes objects through its storage adapter. The scorer maps the model's R2 component to Storage adapter, where the expected kind is depends-on."
+        },
+        {
+          "edge": "EventShare API (backend) -> Stripe (payments)",
+          "kind": "depends-on",
+          "support": "unverified (fact-edge-mismatch)",
+          "fact": "app_61318e5f25->ext_37f938a24e",
+          "scored": "supported",
+          "verdict": "correct"
+        },
+        {
+          "edge": "EventShare API (backend) -> Clerk (authentication)",
+          "kind": "depends-on",
+          "support": "unverified (fact-edge-mismatch)",
+          "fact": "app_61318e5f25->ext_8f92546d90",
+          "scored": "supported",
+          "verdict": "correct"
+        }
+      ]
+    },
+    {
+      "model": "gpt-6-sol",
+      "served_model": "gpt-6-sol",
+      "status": "complete",
+      "requests": 3,
+      "input_tokens": 96966,
+      "output_tokens": 6352,
+      "cost_usd_at_profile": "0.127076",
+      "discover_s": 37.8,
+      "scores_as_run": {
+        "components": {
+          "precision": 1.0,
+          "recall": 0.2143
+        },
+        "connections": {
+          "covered": 3,
+          "precision": 0.5,
+          "recall": 0.0441
+        }
+      },
+      "scores_corrected_matcher": {
+        "components": {
+          "precision": 1.0,
+          "recall": 0.2143,
+          "found": 6,
+          "expected": 28
+        },
+        "connections": {
+          "covered": 3,
+          "expected": 68,
+          "precision": 0.5,
+          "recall": 0.0441
+        }
+      },
+      "connections": [
+        {
+          "edge": "Media processing job -> PostgreSQL database",
+          "kind": "reads",
+          "support": "unverified",
+          "fact": null,
+          "scored": "supported",
+          "verdict": "correct",
+          "note": "Claims rows with FOR UPDATE SKIP LOCKED (MediaWorkQueue)."
+        },
+        {
+          "edge": "Media processing job -> PostgreSQL database",
+          "kind": "writes",
+          "support": "unverified",
+          "fact": null,
+          "scored": "duplicate",
+          "verdict": "correct",
+          "note": "Same pair as the read; the scorer counts a pair once."
+        },
+        {
+          "edge": "Mobile guest client -> Spring Boot API",
+          "kind": "calls",
+          "support": "supported (fact-edge)",
+          "fact": "app_fc5558494e->app_61318e5f25",
+          "scored": "supported",
+          "verdict": "correct"
+        },
+        {
+          "edge": "Web frontend -> Spring Boot API",
+          "kind": "calls",
+          "support": "supported (fact-edge)",
+          "fact": "app_8a519867b9->app_61318e5f25",
+          "scored": "supported",
+          "verdict": "correct"
+        },
+        {
+          "edge": "Legacy RabbitMQ worker -> PostgreSQL database",
+          "kind": "depends-on",
+          "support": "supported (fact-edge)",
+          "fact": "app_eba1bd3790->db_428bbe10a0",
+          "scored": "wrong-kind",
+          "verdict": "partly correct",
+          "note": "Right pair and rightly called legacy, but the label 'schema validation only' understates it: the retained worker reads and writes media rows (worker/.../MediaProcessor.java:59)."
+        },
+        {
+          "edge": "Spring Boot API -> PostgreSQL database",
+          "kind": "depends-on",
+          "support": "supported (fact-edge)",
+          "fact": "app_61318e5f25->db_428bbe10a0",
+          "scored": "wrong-kind",
+          "verdict": "correct",
+          "note": "Expected kinds are reads and writes; the substance is right."
+        }
+      ]
+    }
+  ],
+  "hand_review": "Every proposed edge was checked against the source at the pinned revision: 12 correct, 1 partly correct, 0 wrong. No edge was contradicted by the expected list's not-established pairs.",
+  "scorer_change": "During this run the matcher was found to break ties between nested expected components by name. On equal shares it now prefers the most specific expected component (tests/test_architecture_evaluation.py). Scores are given both as run and corrected; no further model call was made to rescore.",
+  "not_measured": "Repeat runs to separate the engine effect from noise; Flaskr and DigitalBoneBox; the owner's judgement against a GitDiagram-style baseline.",
+  "baseline": {
+    "engine": "main at cc6a8ead (context 1.0, prompt 1.0, no fact graph), same checkout, settings, caps and corrected matcher",
+    "approval": "Owner approved the baseline on 2026-11-29 within the same $2 cap.",
+    "runs": [
+      {
+        "model": "gpt-5-mini",
+        "requests": 2,
+        "input_tokens": 42235,
+        "output_tokens": 11746,
+        "cost_usd_at_profile": "0.034051",
+        "scores_corrected_matcher": {
+          "components": {
+            "precision": 0.8571,
+            "recall": 0.2143,
+            "found": 6
+          },
+          "connections": {
+            "covered": 2,
+            "precision": 0.3333,
+            "recall": 0.0294
+          }
+        },
+        "connections": [
+          {
+            "edge": "Next.js frontend -> EventShare API",
+            "kind": "calls",
+            "support": "unverified",
+            "verdict": "correct"
+          },
+          {
+            "edge": "EventShare API -> RabbitMQ",
+            "kind": "publishes",
+            "support": "unverified",
+            "verdict": "wrong",
+            "note": "The deployed API publishes no broker message; the owner's list marks Media and gallery -> RabbitMQ as not established."
+          },
+          {
+            "edge": "EventShare API -> Postgres database",
+            "kind": "writes",
+            "support": "unverified",
+            "verdict": "correct"
+          },
+          {
+            "edge": "EventShare API -> Object storage (R2)",
+            "kind": "writes",
+            "support": "unverified",
+            "verdict": "correct"
+          },
+          {
+            "edge": "Media worker -> Object storage (R2)",
+            "kind": "writes",
+            "support": "unverified",
+            "verdict": "partly correct",
+            "note": "True of the retained worker, which is not deployed; the view presents it as active."
+          },
+          {
+            "edge": "RabbitMQ -> Media worker",
+            "kind": "serves",
+            "support": "unverified",
+            "verdict": "partly correct",
+            "note": "True of the retained worker only."
+          }
+        ]
+      },
+      {
+        "model": "gpt-6-sol",
+        "requests": 2,
+        "input_tokens": 54643,
+        "output_tokens": 3393,
+        "cost_usd_at_profile": "0.067884",
+        "scores_corrected_matcher": {
+          "components": {
+            "precision": 1.0,
+            "recall": 0.1786,
+            "found": 5
+          },
+          "connections": {
+            "covered": 4,
+            "precision": 1.0,
+            "recall": 0.0588
+          }
+        },
+        "connections": [
+          {
+            "edge": "Mobile guest client -> Spring Boot API",
+            "kind": "calls",
+            "support": "unverified",
+            "verdict": "correct"
+          },
+          {
+            "edge": "Web frontend -> Spring Boot API",
+            "kind": "calls",
+            "support": "unverified",
+            "verdict": "correct"
+          },
+          {
+            "edge": "Spring Boot API -> PostgreSQL",
+            "kind": "writes",
+            "support": "unverified",
+            "verdict": "correct"
+          },
+          {
+            "edge": "In-process media processing -> PostgreSQL",
+            "kind": "writes",
+            "support": "unverified",
+            "verdict": "correct"
+          }
+        ]
+      }
+    ]
+  },
+  "comparison": "One run per model and engine, so differences are within run-to-run noise. gpt-5-mini improved with #122: 5 vs 2 expected connections covered, no wrong edge vs one (a broker publish the code does not do), at lower cost (1 vs 2 requests). gpt-6-sol did not: 3 vs 4 covered and precision 0.50 vs 1.00, because it labelled two database links depends-on instead of reads/writes; all its edges were right in substance. With #122, 3 to 4 edges per run are supported by checked facts; without it, none is. Component and connection recall stay low on both engines (5 to 7 of 28 components, at most 5 of 68 connections): the fact graph makes the coarse edges verifiable but does not make the models describe the system in more detail.",
+  "total_cost_usd_at_profile": "0.249652"
+}

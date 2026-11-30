@@ -102,6 +102,10 @@ function coverageNote(preview: PreviewResponse): string | null {
   const parts = [`${fit.opened_files} of ${fit.candidate_files} candidate source files are included.`]
   if (fit.fitted) parts.push(`The context was reduced to ${fit.max_context_bytes.toLocaleString()} bytes to fit the model's input allowance.`)
   if (fit.missing_layers.length > 0) parts.push(`Not covered: ${fit.missing_layers.join(', ')} files.`)
+  if (fit.file_list_complete !== undefined) {
+    parts.push(fit.file_list_complete ? 'The complete list of file names is sent.' : 'A summarized list of file names is sent.')
+  }
+  if (fit.fact_nodes) parts.push(`Also sent: ${fit.fact_nodes} extracted facts (applications, data stores, services) and ${fit.fact_edges ?? 0} links between them.`)
   if (omitted) parts.push(`Left out: ${omitted}.`)
   return parts.join(' ')
 }

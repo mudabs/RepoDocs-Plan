@@ -131,15 +131,21 @@ def _ratio(numerator: int, denominator: int) -> float | None:
 def match_components(view: dict[str, Any], expected: dict[str, Any]) -> dict[str, str]:
     """View component ID to the expected component it stands for (at least half its files inside it)."""
 
+    # Expected components may nest (an API and its modules). On equal shares the most specific one wins: the entry
+    # whose patterns cover the fewest of the view's member files, so an adapter is matched to "Storage adapter", not
+    # to the whole API that also contains it. Names never decide a match.
+    claimed = [path for item in view["components"] for path in item["members"]]
+    breadth = {entry["name"]: sum(any(fnmatch.fnmatchcase(path, pattern) for pattern in entry["members"]) for path in claimed)
+               for entry in expected["components"]}
     candidates = []
     for item in view["components"]:
         for entry in expected["components"]:
             share = _share(item["members"], entry["members"])
             if share >= 0.5:
-                candidates.append((-share, item["name"], item["id"], entry["name"]))
+                candidates.append((-share, breadth[entry["name"]], item["name"], item["id"], entry["name"]))
     matched: dict[str, str] = {}
     taken: set[str] = set()
-    for _, _, identity, name in sorted(candidates):
+    for _, _, _, identity, name in sorted(candidates):
         if identity not in matched and name not in taken:
             matched[identity] = name
             taken.add(name)

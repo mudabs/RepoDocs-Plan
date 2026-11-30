@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-SUBDIR = {"flaskr": "examples/tutorial", "digitalbonebox": ""}
+SUBDIR = {"flaskr": "examples/tutorial", "digitalbonebox": "", "eventshare": ""}
 
 
 def remove(path: Path) -> None:

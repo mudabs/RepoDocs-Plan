@@ -505,6 +505,10 @@ def preview_context(request: ContextRequest, hooks: RunHooks = NO_HOOKS) -> Work
             "opened_files": sum(item["opened_files"] for item in bundle["coverage"]),
             "candidate_files": sum(item["candidate_files"] for item in bundle["coverage"]),
             "missing_layers": sorted({layer for item in bundle["coverage"] for layer in item["missing_layers"]}),
+            # Also sent (#122): the file list, complete or summarized, and the extracted fact graph.
+            "file_list_complete": all(not item["truncated"] and not item["more_files"] for item in bundle["inventory"]),
+            "fact_nodes": len(bundle["facts"]["nodes"]),
+            "fact_edges": len(bundle["facts"]["edges"]),
         },
     }
     return WorkflowResult("context", STATUS_COMPLETE, data, view_status=_view_status(config, ir))

@@ -343,3 +343,17 @@ def test_the_first_round_gives_each_repository_a_share_and_puts_container_files_
     for name, entry in (("alpha", "server.js"), ("beta", "app.js")):
         assert (name, "README.md") in chosen and (name, "package.json") in chosen and (name, entry) in chosen
     assert len(chosen) <= 8
+
+
+def test_nested_expected_components_prefer_the_most_specific_match() -> None:
+    """An adapter inside an API is matched to the adapter entry, leaving the API entry for the API component (#122)."""
+
+    nested = {"components": [
+        {"name": "API", "kind": "api", "members": ["backend/**"]},
+        {"name": "Storage adapter", "kind": "library", "members": ["backend/storage/**"]},
+    ]}
+    view = {"components": [
+        {"id": "arch:1", "name": "Cloud storage", "members": ["backend/storage/Client.java", "backend/storage/Config.java"]},
+        {"id": "arch:2", "name": "EventShare API", "members": ["backend/pom.xml", "backend/Admin.java", "backend/storage/Config.java"]},
+    ]}
+    assert match_components(view, nested) == {"arch:1": "Storage adapter", "arch:2": "API"}

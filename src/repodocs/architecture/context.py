@@ -22,13 +22,14 @@ from ..ai.bundle import REDACTION_RULES_VERSION, redact_text
 from ..common import canonical_json, sha256_bytes, sha256_text
 from ..config import ARCHITECTURE_BUDGET_DEFAULTS, ProjectConfig
 from ..ir import ir_hash
+from ..system_view import system_facts
 from .source_index import (
     CODE_SUFFIXES, CONFIG_CANDIDATE_SUFFIXES, LAYERS, ROLE_TOKENS, SUPPORTED_SUFFIXES, choose_span as pick_span,
     extract_references, is_asset, is_noise, is_vendored, java_targets, layer_of, path_tokens, resolve_reference,
 )
 
 
-CONTEXT_VERSION = "1.0"
+CONTEXT_VERSION = "1.1"  # 1.1: the system-view fact graph and a complete file list when it fits (#122)
 SELECTION_VERSION = "1.1"
 CONTEXT_FILENAME = "architecture-context.json"
 
@@ -56,6 +57,11 @@ README_MAX_LINES = 40
 MANIFEST_MAX_LINES = 80
 MIN_SUBSTANTIVE_BYTES = 350  # about ten lines; smaller files rank after every substantive file
 INVENTORY_FILES_PER_DIRECTORY = 12
+FACTS_NOTE = (
+    "Facts extracted without a model. Each edge's basis is solid (imported, configured, or an HTTP call with a literal path)"
+    " or dashed (declared only, inferred mapping, or a path pattern). Cite an edge's id in a connection's `fact` when the"
+    " connection is that edge."
+)
 # A fitted total is shared by at least this many excerpts, each at least this large.
 FITTED_EXCERPTS = 14
 FITTED_INVENTORY_DIVISOR = 10
@@ -129,6 +135,7 @@ class ContextResolver:
         self._full = False
         self._pools: dict[str, dict[str, list[tuple[tuple[int, int, str], str]]]] = {}
         self._inventory: list[dict[str, Any]] | None = None
+        self._facts: tuple[dict[str, Any], int] | None = None
         self._paths = {repository_id: set(files) for repository_id, (_, files) in self.repositories.items()}
         self._denied = {repository_id: sorted(path for path in files if self.is_denied(path)) for repository_id, (_, files) in self.repositories.items()}
 
@@ -399,6 +406,15 @@ class ContextResolver:
                 else:
                     by_directory.setdefault(directory, []).append(path)
             depth = lambda name: (name.rstrip("/").count("/"), name)  # noqa: E731 - shallow entries first, then by name
+            asset_counts = [{"directory": directory, "count": count} for directory, count in sorted(assets.items(), key=lambda pair: depth(pair[0]))]
+            # The complete list of files, when it fits the path limit and the inventory's share (#122).
+            complete = {
+                "repository_id": repository_id, "paths": sorted((path for members in by_directory.values() for path in members), key=depth),
+                "truncated": False, "more_files": [], "assets": asset_counts,
+            }
+            if len(complete["paths"]) <= limit and sent_size(complete) <= share:
+                result.append(complete)
+                continue
             more = [
                 {"directory": directory, "count": len(members) - INVENTORY_FILES_PER_DIRECTORY}
                 for directory, members in sorted(by_directory.items(), key=lambda pair: depth(pair[0]))
@@ -420,6 +436,45 @@ class ContextResolver:
             result.append(item)
         self._inventory = result
         return result
+
+    def facts(self) -> tuple[dict[str, Any], int]:
+        """The system-view fact graph (#122), without denied paths, redacted, and bounded; with its redaction count.
+
+        It is the same graph ``system.mmd`` draws, so the model sees what the deterministic diagram shows and can cite
+        its edges. Every string is data from the repository's IR and passes the same redaction as excerpts.
+        """
+
+        if self._facts is not None:
+            return self._facts
+        graph = system_facts(self.ir) or {"nodes": [], "edges": []}
+        redactions = 0
+
+        def clean(value: str) -> str:
+            nonlocal redactions
+            text, count = redact_text(value)
+            redactions += count
+            return text
+
+        nodes = []
+        for node in graph["nodes"]:
+            if node.get("root") and self.is_denied(node["root"] + "/x"):  # a file under a denied directory is denied
+                continue
+            item = {key: clean(value) if isinstance(value, str) and key in ("name", "summary") else value for key, value in node.items()}
+            if "paths" in item:
+                item["paths"] = [path for path in item["paths"] if not self.is_denied(path)]
+            nodes.append(item)
+        kept = {node["id"] for node in nodes}
+        edges = [{**edge, "label": clean(edge["label"])} for edge in graph["edges"] if edge["source"] in kept and edge["target"] in kept]
+        result = {"note": FACTS_NOTE, "nodes": nodes, "edges": edges, "truncated": False}
+        limit = self.budgets["max_context_bytes"] // 8
+        while (result["edges"] or result["nodes"]) and sent_size(result) > limit:
+            name = "edges" if result["edges"] else "nodes"
+            result[name] = result[name][: len(result[name]) * 3 // 4]
+            kept = {node["id"] for node in result["nodes"]}
+            result["edges"] = [edge for edge in result["edges"] if edge["source"] in kept and edge["target"] in kept]
+            result["truncated"] = True
+        self._facts = (result, redactions)
+        return self._facts
 
     def _status(self) -> dict[tuple[str, str], str]:
         """``read`` for a file whose excerpt is the whole file, ``excerpted`` for a span of it."""
@@ -515,7 +570,7 @@ class ContextResolver:
         omitted, counts, cut = self.omitted_view()
         index, _ = self.index()
         result = {
-            "inventory": self.inventory(), "index": index, "coverage": self.coverage(),
+            "inventory": self.inventory(), "facts": self.facts()[0], "index": index, "coverage": self.coverage(),
             "omitted": omitted, "omitted_counts": counts, "omitted_truncated": cut,
         }
         room = self.budgets["max_context_bytes"] - self.context_bytes - self.reserved_bytes()
@@ -550,7 +605,7 @@ class ContextResolver:
                 "rounds": self.rounds, "requests": self.requests, "context_bytes": self.context_bytes,
                 "metadata_bytes": sent_size(metadata), "reserved_bytes": self.reserved_bytes(),
             },
-            "redaction": {"rules_version": REDACTION_RULES_VERSION, "replacements": self.replacements + index_redactions},
+            "redaction": {"rules_version": REDACTION_RULES_VERSION, "replacements": self.replacements + index_redactions + self.facts()[1]},
         }
 
 

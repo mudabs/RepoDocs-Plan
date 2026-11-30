@@ -160,6 +160,23 @@ def _application_label(service: dict[str, Any], root: str, members: list[dict[st
 def render_system_view(ir: dict[str, Any]) -> str | None:
     """The system view, or None when no application or data store was detected (nothing honest to draw)."""
 
+    built = _build(ir)
+    return None if built is None else built[0]
+
+
+def system_facts(ir: dict[str, Any]) -> dict[str, Any] | None:
+    """The same graph as data, for the architecture model's context (#122): the diagram and this never disagree.
+
+    Nodes carry stable IDs (the diagram keys), kinds, names, and for applications their repository and root directory;
+    data stores list the files their facts cite. Edges carry their basis (solid or dashed) and the kinds of evidence.
+    """
+
+    built = _build(ir)
+    return None if built is None else built[1]
+
+
+def _build(ir: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+
     nodes = {node["id"]: node for node in ir["nodes"]}
     evidence = {item["id"]: item for item in ir.get("evidence", [])}
     services = sorted((node for node in nodes.values() if node["type"] == "service"), key=lambda item: item["id"])
@@ -337,6 +354,7 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
     keys.update({database["id"]: _key("db", database["id"]) for database in databases})
     keys.update({node_key: _key("ext", node_key) for node_key in external_labels})
 
+    facts: dict[str, Any] = {"nodes": [], "edges": []}
     lines = ["flowchart LR", "    %% System view: applications, data stores and external services from extracted facts (deterministic)."]
     # Applications on the left, what they use on the right: data stores and external services get their own groups so
     # every edge runs left to right instead of crossing a shared box.
@@ -353,6 +371,8 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
                 label += f" · {_count(requests[node_id], 'HTTP call site')} not matched to an endpoint"
             lines.append(f'        {keys[node_id]}["{_quoted(label)}"]')
             lines.append(f"        %% evidence {keys[node_id]}: {refs(node.get('evidence_ids', []))}")
+            facts["nodes"].append({"id": keys[node_id], "kind": "application", "name": node["name"], "summary": label,
+                                   "repository_id": repository, "root": root})
         lines.append("    end")
     if databases:
         lines.append('    subgraph data_stores["Data stores"]')
@@ -363,11 +383,17 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
                                + ([attributes["migration_tool"]] if attributes.get("migration_tool") else []))
             lines.append(f'        {keys[node["id"]]}[("{_quoted(label)}")]')
             lines.append(f"        %% evidence {keys[node['id']]}: {refs(node.get('evidence_ids', []))}")
+            facts["nodes"].append({
+                "id": keys[node["id"]], "kind": "data-store", "name": node["name"], "summary": label,
+                "repository_id": attributes.get("repository_id", ""),
+                "paths": sorted({evidence[i]["path"] for i in node.get("evidence_ids", []) if i in evidence}),
+            })
         lines.append("    end")
     if external_labels:
         lines.append('    subgraph external_services["External services"]')
         for node_key in sorted(external_labels):
             lines.append(f'        {keys[node_key]}{{{{"{_quoted(external_labels[node_key])}"}}}}')
+            facts["nodes"].append({"id": keys[node_key], "kind": "external-service", "name": external_labels[node_key]})
         lines.append("    end")
     database_ids = {database["id"] for database in databases}
     for (source, target), edge in sorted(edges.items(), key=lambda item: (keys[item[0][0]], keys[item[0][1]])):
@@ -384,6 +410,8 @@ def render_system_view(ir: dict[str, Any]) -> str | None:
         lines.append(f"    %% evidence {keys[source]} -> {keys[target]}: {refs(edge.evidence)}")
         lines.append(f"    %% basis {keys[source]} -> {keys[target]}: {_quoted('; '.join(sorted(edge.kinds)) + ('; ' + '; '.join(edge.detail) if edge.detail else ''))}")
         lines.append(f'    {keys[source]} {arrow}|"{_quoted(label)}"| {keys[target]}' if label else f"    {keys[source]} {arrow} {keys[target]}")
+        facts["edges"].append({"id": f"{keys[source]}->{keys[target]}", "source": keys[source], "target": keys[target],
+                               "basis": "solid" if solid else "dashed", "kinds": sorted(edge.kinds), "label": label})
     lines.append("    %% Solid: imported in code, set in configuration, or an HTTP call with a literal path matching an endpoint."
                  " Dashed: declared dependency, inferred entity mapping, or HTTP calls that match an endpoint only by path pattern.")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines) + "\n", facts

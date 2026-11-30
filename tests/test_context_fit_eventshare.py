@@ -110,6 +110,9 @@ def test_the_context_is_fitted_disclosed_and_the_job_runs_without_a_stale_source
         assert 3 <= fit["opened_files"] < fit["candidate_files"]
         layers = {excerpt["path"].split("/")[0] for excerpt in preview["excerpts"]}
         assert {"backend", "frontend"} <= layers, "the fitted context still spans backend and frontend"
+        # What else is sent is said before consent too (#122): the file list and the extracted fact graph.
+        assert isinstance(fit["file_list_complete"], bool)
+        assert fit["fact_nodes"] >= 1 and fit["fact_edges"] >= 0
         # The CLI path (no web adapter) previews the same context for the same provider name.
         cli = service.preview_context(service.ContextRequest(tmp_path / "store" / workspace, provider=factory_identity()))
         assert cli.data["context_hash"] == preview["context_hash"]

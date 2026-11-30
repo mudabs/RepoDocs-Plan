@@ -1,5 +1,5 @@
 {
-  "context_version": "1.0",
+  "context_version": "1.1",
   "policy": {
     "selection_version": "1.1",
     "redaction_version": "1.1",
@@ -40,6 +40,17 @@
       "assets": [{"directory": "public", "count": 2}]
     }
   ],
+  "facts": {
+    "note": "Facts extracted without a model. Each edge's basis is solid (imported, configured, or an HTTP call with a literal path) or dashed (declared only, inferred mapping, or a path pattern). Cite an edge's id in a connection's `fact` when the connection is that edge.",
+    "nodes": [
+      {"id": "app_0d3f9a1b2c", "kind": "application", "name": "shop-api", "summary": "shop-api · Spring Boot · api/ · 4 endpoints, 2 entities", "repository_id": "shop", "root": "api"},
+      {"id": "db_7e21c4d8f0", "kind": "data-store", "name": "shop database", "summary": "shop database · PostgreSQL · 2 tables · flyway", "repository_id": "shop", "paths": ["api/src/main/resources/db/migration/V1__init.sql"]}
+    ],
+    "edges": [
+      {"id": "app_0d3f9a1b2c->db_7e21c4d8f0", "source": "app_0d3f9a1b2c", "target": "db_7e21c4d8f0", "basis": "solid", "kinds": ["configured", "mapped"], "label": "datasource"}
+    ],
+    "truncated": false
+  },
   "index": {
     "note": "Static import statements found in the opened files of JavaScript, TypeScript, Python and Java. They show what a file names, not runtime order, calls, or data flow, and nothing about unopened files.",
     "files": [
