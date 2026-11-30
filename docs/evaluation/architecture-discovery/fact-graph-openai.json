@@ -195,7 +195,7 @@
       ]
     }
   ],
-  "hand_review": "Every proposed edge was checked against the source at the pinned revision: 12 correct, 1 partly correct, 0 wrong. No edge was contradicted by the expected list's not-established pairs.",
+  "hand_review": "Every proposed edge was judged against the owner's expected list (including the source lines it cites) and the extracted facts; the source lines were not reopened for each edge: 12 correct, 1 partly correct, 0 wrong. No edge was contradicted by the expected list's not-established pairs.",
   "scorer_change": "During this run the matcher was found to break ties between nested expected components by name. On equal shares it now prefers the most specific expected component (tests/test_architecture_evaluation.py). Scores are given both as run and corrected; no further model call was made to rescore.",
   "not_measured": "Repeat runs to separate the engine effect from noise; Flaskr and DigitalBoneBox; the owner's judgement against a GitDiagram-style baseline.",
   "baseline": {

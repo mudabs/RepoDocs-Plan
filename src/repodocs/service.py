@@ -617,6 +617,68 @@ def discover(request: DiscoverRequest, hooks: RunHooks = NO_HOOKS) -> WorkflowRe
     return _discovered(config, new_view, reused=False, view_status=STATUS_CURRENT, usage=usage, warnings=tuple(warnings))
 
 
+def explain(request: DiscoverRequest, hooks: RunHooks = NO_HOOKS) -> WorkflowResult:
+    """Ask the provider to explain the deterministic diagrams (#128) and store the validated statements."""
+
+    from .architecture.explain import explain as run_explain, load as load_explanations, save as save_explanations
+
+    config = ProjectConfig.load(request.root)
+    _checkpoint(hooks, "explain", "loading")
+    ir = load_scanned_ir(config)
+    validate_candidate_states(config, ir)
+    status, document = load_explanations(config, ir)
+    if status == "current" and not request.refresh and document is not None:
+        return WorkflowResult("explain", STATUS_COMPLETE, _explained(document, reused=True))
+    provider = request.provider
+    if provider is None:
+        raise ConfigError("Explanations need an AI provider; choose one with `repodocs ai-configure --provider <name> --model <name>`")
+    settings, gate = config.ai, request.gate
+    if gate is not None:
+        settings = _gate_settings(provider, gate, settings)
+        provider = _GatedProvider(provider, gate)
+    if provider.external and not settings.external_consent:
+        raise ConsentError(
+            f"The {provider.name} provider would send source excerpts off this machine and no consent is recorded; "
+            "run `repodocs ai-configure --consent-external` to allow it"
+        )
+    require_source_consent(provider, settings)
+
+    def before_send() -> None:
+        _stop_if_cancelled(hooks, "explain", "provider-request")
+        if gate is not None:
+            gate.call(lambda _context: None)
+
+    budget = budgeted(provider, settings, request.limits, before_send=before_send)
+    try:
+        document = run_explain(config, ir, _CancellableProvider(budget, hooks))
+    except BaseException as exc:
+        if isinstance(exc, Cancelled):
+            budget.cancel()
+        receipt = write_receipt(config.internal_path, "architecture-explain", budget)
+        if isinstance(exc, RepoDocsError):
+            exc.receipt = receipt  # type: ignore[attr-defined]
+        raise
+    usage = write_receipt(config.internal_path, "architecture-explain", budget)
+    save_explanations(config, document)
+    data = _explained(document, reused=False)
+    data["usage"] = usage
+    complete = all(batch.get("status") == "complete" for batch in document["batches"])
+    warnings = () if complete else ("Some batches did not complete; their subjects are listed as not explained",)
+    return WorkflowResult("explain", STATUS_COMPLETE if complete else STATUS_PARTIAL, data, warnings)
+
+
+def _explained(document: dict[str, Any], *, reused: bool) -> dict[str, Any]:
+    return {
+        "reused": reused,
+        "subjects": len(document["subjects"]),
+        "explained": len(document["explanations"]),
+        "inferred": sum(item["classification"] == "inferred" for item in document["explanations"]),
+        "batches": [{"subjects": len(batch["subjects"]), "status": batch.get("status")} for batch in document["batches"]],
+        "rejected": document["rejected"],
+        "provenance": document["provenance"],
+    }
+
+
 def _discovered(
     config: ProjectConfig, view: dict[str, Any], *, reused: bool, view_status: str, discarded: str | None = None,
     usage: dict[str, Any] | None = None, warnings: tuple[str, ...] = (),
@@ -663,6 +725,12 @@ def generate(request: GenerateRequest, hooks: RunHooks = NO_HOOKS) -> WorkflowRe
         optional = {**optional, **architecture}
     else:
         retain_architecture = True
+        # Explanations of the deterministic diagrams (#128) need no discovered view.
+        from .architecture.explain import EXPLANATIONS_FILENAME, explanation_artifacts
+
+        if (config.internal_path / EXPLANATIONS_FILENAME).exists():
+            explained, architecture_warnings = explanation_artifacts(config, ir)
+            optional = {**optional, **explained}
     # The last chance to stop: after this, files are written.
     _checkpoint(hooks, "generate", "writing-artifacts")
     result = generate_docs(config, ir, optional, retain_architecture=retain_architecture)

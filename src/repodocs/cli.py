@@ -359,6 +359,17 @@ def _cmd_architecture_discover(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _cmd_architecture_explain(args: argparse.Namespace) -> int:
+    """Ask the configured provider to explain the deterministic diagrams (#128). Contacts the provider only here."""
+
+    from .ai import providers
+
+    request = service.DiscoverRequest(_root(args), refresh=args.refresh)
+    request = replace(request, provider=providers.resolve_discovery_provider(ProjectConfig.load(_root(args)).ai))
+    _emit_result("architecture-explain", service.explain(request))
+    return EXIT_OK
+
+
 def _write_bundle(config: ProjectConfig) -> tuple[dict[str, Any], Path]:
     from .ai.bundle import build_bundle
     from .ai.claims import BUNDLE_FILENAME
@@ -589,6 +600,11 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     architecture_discover.add_argument("--refresh", action="store_true", help="Run new inference even when a current view is stored")
     architecture_discover.set_defaults(handler=_cmd_architecture_discover)
+    architecture_explain = architecture_commands.add_parser(
+        "explain", help="Ask the configured provider to explain the system and domain diagrams in cited sentences; reuses current ones"
+    )
+    architecture_explain.add_argument("--refresh", action="store_true", help="Run new inference even when current explanations are stored")
+    architecture_explain.set_defaults(handler=_cmd_architecture_explain)
     return parser
 
 

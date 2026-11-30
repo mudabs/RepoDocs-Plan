@@ -1,0 +1,1461 @@
+{
+  "issue": "#128",
+  "subject": "eventshare",
+  "source_revision": "93970207969ecdb9b35cf5c1f8e811ef930a2a55",
+  "engine": "feat/domain-facts-128 at 4d6876cc: repodocs architecture explain (ADR-044); 24 subjects (4 applications, 1 data store, 19 feature domains) in 4 batches of up to 6, one engine-chosen excerpt per subject",
+  "approval": "Owner approved facts plus excerpts, three gpt-5-mini runs and gpt-6-sol runs inside the $2 cap. Caps: $0.20 per gpt-5-mini run and $0.45 per gpt-6-sol run (conservative price profiles), 16,000 output tokens per request.",
+  "review_method": "For every statement the lines it cites were opened at the pinned revision. Every named identifier was checked against the cited span by script, then each claim that goes beyond a name (ordering, conditions, mechanisms, deployment roles) was read at its line.",
+  "summary": {
+    "gpt-5-mini": "71 of 72 subjects explained (one statement rejected as over-long), all inferred; 70 correct, 1 partly correct. $0.057 for three runs.",
+    "gpt-6-sol": "72 of 72 subjects explained, all inferred; 72 correct. Shorter, more cautious statements. $0.153 for three runs.",
+    "limits": "One excerpt per subject: statements describe what that file shows. None says the worker is excluded from the deployed stack, which the excerpts do not show. The scorer for components and connections does not apply to explanations; verdicts are by hand."
+  },
+  "runs": [
+    {
+      "run": "mini-1",
+      "model": "gpt-5-mini",
+      "served_models": [
+        "gpt-5-mini-2025-08-07"
+      ],
+      "cost_usd_at_profile": "0.026467",
+      "requests": 4,
+      "input_tokens": 44942,
+      "output_tokens": 7615,
+      "seconds": 110.8,
+      "subjects": 24,
+      "explained": 24,
+      "inferred": 24,
+      "batches": [
+        "complete",
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "rejected": {},
+      "statements": [
+        {
+          "subject": "EventShareApplication",
+          "classification": "inferred",
+          "text": "The EventShareApplication is the backend Spring Boot application that implements API logic around media uploads, events, users and admin features and works with the code-level services and repositories shown (media, events, memberships, users, plan/subscription checks and audit) as well as an R2 storage service and the PostgreSQL schema defined in the migrations.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80",
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-frontend",
+          "classification": "inferred",
+          "text": "The eventshare-frontend is the React (Next.js) client that wraps the backend HTTP API (events, gallery, uploads, billing and user dashboards) via an Api module and also performs direct R2 PUT uploads when given a presigned URL.",
+          "cites": [
+            "frontend/src/lib/api.ts:1-200"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "WorkerApplication",
+          "classification": "inferred",
+          "text": "The WorkerApplication is the background worker service that processes uploaded media (download original objects from R2, generate thumbnails/metadata, upload thumbnails, and update media rows) and works with the worker's media repository, R2 object store and image/video thumbnailing components.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-mobile",
+          "classification": "inferred",
+          "text": "The eventshare-mobile app is the React Native (Expo) client that calls the same backend API endpoints for public events, joining, gallery listing and upload URL/complete flows and includes a CreateEvent call that supplies an Authorization header when given a token.",
+          "cites": [
+            "mobile/src/lib/api.ts:1-146"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare database",
+          "classification": "inferred",
+          "text": "The eventshare database is the PostgreSQL datastore holding the core schema for the application, including users, events and event_memberships tables and other migrations used by the backend.",
+          "cites": [
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "processing",
+          "classification": "inferred",
+          "text": "Provides MediaProcessor which orchestrates processing of a single uploaded asset: it updates the media row, downloads the original from object storage, generates thumbnails/metadata via image or video thumbnailers, uploads the thumbnail and updates or marks the media record on failure.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "health",
+          "classification": "inferred",
+          "text": "Provides lightweight health endpoints including a public API root and a ping endpoint that return service status and the current time. The controller constructs simple JSON responses for liveness and API root information.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/health/PingController.java:1-31"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "user",
+          "classification": "inferred",
+          "text": "Provides the User JPA repository responsible for loading and querying User rows (e.g. findByClerkUserId, findByIdForUpdate with a pessimistic lock, search and count methods) and works with JPA/Hibernate to persist User entities to the database.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/user/UserRepository.java:1-42"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "subscription",
+          "classification": "inferred",
+          "text": "Resolves a user's effective plan (whitelist/admin overrides or subscription lookup) and enforces quotas such as max events, per-event photo/video limits and host storage caps, relying on PlanRepository, SubscriptionRepository, WhitelistedUserRepository, EventRepository, MediaRepository and UserRepository.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:1-156"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "promo",
+          "classification": "inferred",
+          "text": "Provides promo-code creation and redemption, applies subscriptions or temporary grants or discounts when a code is redeemed, records usages and audit events, and enforces admin-only actions via AdminGuard while using PromoCodeRepository, PromoCodeUsageRepository, SubscriptionService and AuditService.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/promo/PromoService.java:1-117"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "demo",
+          "classification": "inferred",
+          "text": "Exposes demo-related endpoints including a public demo info endpoint and admin-only reset and info endpoints, and returns demo guest links and optional demo credentials. It works with DemoProperties, DemoSeeder, AdminGuard and application properties to build its responses.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/demo/DemoController.java:1-93"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "whitelist",
+          "classification": "inferred",
+          "text": "Implements whitelist management via WhitelistService which lists, adds and removes whitelisted emails while enforcing admin checks and recording audit events, and works with a WhitelistedUserRepository, an AdminGuard and the AuditService.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/whitelist/WhitelistService.java:1-60"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "analytics",
+          "classification": "inferred",
+          "text": "Computes dashboard analytics by live aggregation over media and memberships and tracks distinct event visits; it also builds owner and user dashboard responses. It works with EventRepository, EventMembershipRepository, MediaRepository, EventVisitRepository, MembershipService and DemoGuard as shown in its constructor and methods.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:1-145"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "persistence",
+          "classification": "inferred",
+          "text": "Defines a slim JPA entity mapping (MediaRecord) for the media table including the columns the worker reads or writes (id, eventId, objectKey, contentType, mediaType, status, thumbnailKey, width, height, durationSeconds) so Hibernate can validate mappings against the schema.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/persistence/MediaRecord.java:1-54"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "r2",
+          "classification": "inferred",
+          "text": "Implements R2ObjectStore, a service that wraps an S3Client and the worker R2 bucket configuration to download objects into temp files and upload files to the configured bucket.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/r2/R2ObjectStore.java:1-45"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "privacy",
+          "classification": "inferred",
+          "text": "Runs a scheduled job that permanently erases deleted media and soft-deleted events older than the configured grace period by deleting their objects from R2 and then removing database rows, using JdbcTemplate, R2StorageService and MeterRegistry.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:1-138"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "audit",
+          "classification": "inferred",
+          "text": "Records security- and moderation-relevant audit rows inside the caller's transaction so audit entries can reference newly created rows. It works with an AuditLogRepository to persist AuditLog entries.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/audit/AuditService.java:1-37"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "media",
+          "classification": "inferred",
+          "text": "Validates upload requests, reserves PENDING media rows, presigns PUT URLs for direct uploads to Cloudflare R2, records upload metadata and enforces content-type, size and plan limits while interacting with repositories and services like MediaRepository, EventRepository, EventMembershipRepository, R2StorageService, PlanLimitService, DemoGuard, AuditService, RateLimiter and UserRepository.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "admin",
+          "classification": "inferred",
+          "text": "The admin domain implements administrative services and controllers for user and event management, analytics and plan/subscription operations and works with UserRepository, EventRepository, MediaRepository, SubscriptionService, PlanLimitService and AuditService.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "event",
+          "classification": "inferred",
+          "text": "Manages persistent event memberships: joining or re-joining events, listing members, leaving and removing members, and producing membership-related views and cards. It interacts with EventRepository, EventMembershipRepository, MediaRepository, R2StorageService, AuditService and DemoGuard as shown by its fields and methods.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/event/MembershipService.java:1-178"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "messaging",
+          "classification": "inferred",
+          "text": "Contains a Rabbit listener (MediaProcessingListener) that receives MediaUploadedEvent messages from configured queues and delegates them to the MediaProcessor.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:1-21"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "me",
+          "classification": "inferred",
+          "text": "Handles endpoints for the current authenticated user such as joining an event, listing the user's events, leaving an event, and returning the current profile, delegating membership operations to MembershipService and resolving client IPs from requests.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/me/MeController.java:1-65"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "report",
+          "classification": "inferred",
+          "text": "Allows gallery viewers to report photos or videos with one report per visitor per item (stored as a salted reporter IP hash), rate-limits reporting, saves reports, records audit events and auto-hides media when thresholds or child-safety reasons occur, working with MediaReportRepository, MediaRepository, EventRepository, AuditService and RateLimiter.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:1-97"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "billing",
+          "classification": "inferred",
+          "text": "Implements billing integration by talking to the Stripe REST API directly to create customers, checkout and portal sessions and to verify webhook signatures. The gateway uses an HttpClient and ObjectMapper and is configured from Stripe-related properties (secret keys, URLs and prices).",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:1-200"
+          ],
+          "verdict": "correct"
+        }
+      ]
+    },
+    {
+      "run": "mini-2",
+      "model": "gpt-5-mini",
+      "served_models": [
+        "gpt-5-mini-2025-08-07"
+      ],
+      "cost_usd_at_profile": "0.014618",
+      "requests": 4,
+      "input_tokens": 44942,
+      "output_tokens": 6702,
+      "seconds": 107.7,
+      "subjects": 24,
+      "explained": 24,
+      "inferred": 24,
+      "batches": [
+        "complete",
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "rejected": {},
+      "statements": [
+        {
+          "subject": "EventShareApplication",
+          "classification": "inferred",
+          "text": "EventShareApplication is the backend Spring Boot application that implements the server-side API and data model; its code includes services such as MediaService for upload handling and AdminService for administrative operations, and it relies on the database schema defined in V1__init.sql.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80",
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-frontend",
+          "classification": "inferred",
+          "text": "eventshare-frontend is the React (Next.js) client that calls the backend API for public and authenticated flows (events, joining, upload URL requests, completing uploads, gallery fetching, and billing-related endpoints) and can upload files directly to R2 using presigned PUT URLs.",
+          "cites": [
+            "frontend/src/lib/api.ts:1-200"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "WorkerApplication",
+          "classification": "inferred",
+          "text": "WorkerApplication is the background worker that processes uploaded media by downloading originals from object storage, generating thumbnails and metadata, uploading thumbnails, and updating the media record.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-mobile",
+          "classification": "inferred",
+          "text": "eventshare-mobile is the React Native (Expo) client library that calls the backend API for public event lookup, joining, gallery fetching, requesting upload URLs, completing uploads, and creating events (authenticated).",
+          "cites": [
+            "mobile/src/lib/api.ts:1-146"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare database",
+          "classification": "inferred",
+          "text": "The eventshare database is a PostgreSQL schema defined in V1__init.sql that creates core tables such as users, events, and event_memberships and sets up triggers and indexes used by the application.",
+          "cites": [
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "processing",
+          "classification": "inferred",
+          "text": "Responsible for orchestrating processing of uploaded media: marking a media row PROCESSING, downloading the original, generating a thumbnail and metadata for images or videos, uploading the thumbnail, updating the media row status, and recording metrics; it works with MediaRecordRepository, R2ObjectStore, ImageThumbnailer, VideoThumbnailer, and MeterRegistry.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "health",
+          "classification": "inferred",
+          "text": "Implements lightweight health endpoints (API root and /api/ping) that return service name, status and the current time for liveness checks. The controller returns simple JSON responses for public probes and does not depend on other application services in the excerpt.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/health/PingController.java:1-31"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "user",
+          "classification": "inferred",
+          "text": "Responsible for user persistence and queries, exposing repository methods to find users (including findByClerkUserId), search, count, and a locked findByIdForUpdate; it works with the JPA UserRepository and the database schema mapped by those repository queries.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/user/UserRepository.java:1-42"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "subscription",
+          "classification": "inferred",
+          "text": "Resolves a user's effective plan (including whitelist/demo/admin overrides) and enforces quotas and features such as max events, per-event photo/video limits and host storage caps; it works with PlanRepository, SubscriptionRepository, WhitelistedUserRepository, EventRepository, MediaRepository and UserRepository.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:1-156"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "promo",
+          "classification": "inferred",
+          "text": "Implements promo code management and redemption: admins can create and disable promo codes and users can redeem them to activate subscriptions or discounts, and it works with the PromoCodeRepository, PromoCodeUsageRepository, SubscriptionService and AuditService while enforcing admin checks via AdminGuard.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/promo/PromoService.java:1-117"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "demo",
+          "classification": "inferred",
+          "text": "Provides public demo endpoints (for demo mode status and a guest link) and admin endpoints (including reset and demo settings) used to seed and manage demo data. It works with DemoProperties, DemoSeeder, an AdminGuard and AppProperties to build responses and perform admin-reset operations.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/demo/DemoController.java:1-93"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "whitelist",
+          "classification": "inferred",
+          "text": "Responsible for managing the whitelist (listing, adding and removing whitelisted emails), enforcing admin checks and recording audit events; it works with the WhitelistedUser repository, an AdminGuard, and the AuditService.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/whitelist/WhitelistService.java:1-60"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "analytics",
+          "classification": "inferred",
+          "text": "Computes dashboard analytics by live aggregation over media and memberships and by tracking lightweight distinct visits, and it exposes owner- and user-facing dashboard responses. It works with EventRepository, EventMembershipRepository, MediaRepository, EventVisitRepository and the MembershipService (and uses a DemoGuard for demo-mode checks).",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:1-145"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "persistence",
+          "classification": "inferred",
+          "text": "Responsible for the worker's persistence mapping of the media table via the MediaRecord entity, providing fields the worker reads and writes such as id, object_key, content_type, status, thumbnail_key, width, height and duration_seconds; it works with Hibernate/JPA and the shared database schema validated by those entity mappings.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/persistence/MediaRecord.java:1-54"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "r2",
+          "classification": "inferred",
+          "text": "Responsible for object-storage interactions: downloading objects into temporary files and uploading files to a configured bucket using an S3Client; it works with the AWS S3Client and worker configuration that supplies the bucket name.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/r2/R2ObjectStore.java:1-45"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "privacy",
+          "classification": "inferred",
+          "text": "Responsible for permanently erasing deleted media and soft-deleted events after the configured grace period by removing objects from R2 and then deleting database rows, and it works with the R2StorageService, JdbcTemplate and MeterRegistry.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:1-138"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "audit",
+          "classification": "inferred",
+          "text": "Records security- and moderation-relevant audit actions to an AuditLogRepository, with writes that join the caller's transaction so an audit row is atomic with the operation it describes. It works with an AuditLogRepository to persist AuditLog entries via its record(...) method.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/audit/AuditService.java:1-37"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "media",
+          "classification": "inferred",
+          "text": "Manages media upload and lifecycle including validating uploads, reserving PENDING media rows, generating presigned PUT URLs, recording uploads and moderation state, and it works with the MediaRepository, EventRepository, EventMembershipRepository, R2StorageService, RateLimiter, AuditService, PlanLimitService, DemoGuard and UserRepository.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:1-138"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "admin",
+          "classification": "inferred",
+          "text": "The admin domain implements administrative services and controllers for managing users and events and for producing platform analytics, and it works with repositories and services including UserRepository, EventRepository, MediaRepository, SubscriptionService, PlanLimitService, AdminGuard, and AuditService.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "event",
+          "classification": "inferred",
+          "text": "Manages persistent event membership including joining/re-joining as a user, listing members, leaving and removing members, and producing membership-related responses that include a membership id. It works with EventRepository, EventMembershipRepository, MediaRepository, R2StorageService, AuditService and DemoGuard (among other event-related types).",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/event/MembershipService.java:1-178"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "messaging",
+          "classification": "inferred",
+          "text": "Responsible for handling incoming media-processing messages by listening on the queues configured in RabbitConfig and delegating MediaUploadedEvent instances to the MediaProcessor; it works with the MediaProcessor component.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:1-21"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "me",
+          "classification": "inferred",
+          "text": "Handles the /api/me endpoints for the current user, providing actions to join an event, list the user's events, leave an event membership, and return the current profile; it works with the MembershipService and the current User principal.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/me/MeController.java:1-65"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "report",
+          "classification": "inferred",
+          "text": "Allows gallery viewers to report photos or videos, enforcing per-IP rate limits, storing a salted hash of the reporter IP, recording reports and audits, and triggering hiding of items when thresholds or child-safety reports occur; it works with the MediaReportRepository, MediaRepository, EventRepository, AuditService and RateLimiter.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:1-97"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "billing",
+          "classification": "inferred",
+          "text": "Talks to the Stripe REST API directly using the JDK HTTP client and form encoding to implement billing operations such as creating customers, checkout sessions and portal sessions, and to verify webhook signatures. It works with an HttpClient and ObjectMapper and is configured with Stripe secrets, success/cancel URLs and price IDs for plans.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:1-200"
+          ],
+          "verdict": "correct"
+        }
+      ]
+    },
+    {
+      "run": "mini-3",
+      "model": "gpt-5-mini",
+      "served_models": [
+        "gpt-5-mini-2025-08-07"
+      ],
+      "cost_usd_at_profile": "0.016028",
+      "requests": 4,
+      "input_tokens": 44942,
+      "output_tokens": 7407,
+      "seconds": 115.6,
+      "subjects": 24,
+      "explained": 23,
+      "inferred": 23,
+      "batches": [
+        "complete",
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "rejected": {
+        "invalid-text": 1
+      },
+      "statements": [
+        {
+          "subject": "EventShareApplication",
+          "classification": "inferred",
+          "text": "EventShareApplication is the Spring Boot backend that implements the API's domain logic, including media handling and administrative services. It works with the eventshare PostgreSQL database and the external services the backend is configured to use (object storage, payments, messaging, and authentication).",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80",
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "partly correct: lists messaging among the API's external services; RabbitMQ belongs to the worker, and MediaService publishes no message"
+        },
+        {
+          "subject": "eventshare-frontend",
+          "classification": "inferred",
+          "text": "eventshare-frontend is the Next.js React frontend that implements client-side calls to the backend API for public events, joining, gallery browsing, uploads, and billing flows. It requests presigned upload URLs and performs direct uploads to object storage using those URLs.",
+          "cites": [
+            "frontend/src/lib/api.ts:1-200"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "WorkerApplication",
+          "classification": "inferred",
+          "text": "WorkerApplication is the background worker service that processes uploaded media: it downloads originals from object storage, generates thumbnails and metadata, uploads thumbnails, and updates the media record. It works with the object store and the application's message events to receive uploaded-media work items.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-mobile",
+          "classification": "inferred",
+          "text": "eventshare-mobile is the React Native client that implements API calls for public event lookup, joining, gallery fetching, and creating events, and it requests presigned upload URLs for direct uploads. It uses the same backend API surface as the web frontend.",
+          "cites": [
+            "mobile/src/lib/api.ts:1-146"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare database",
+          "classification": "inferred",
+          "text": "eventshare database is the PostgreSQL datastore for the application and defines tables such as users, events, and event_memberships (the schema is initialized by the project's migrations).",
+          "cites": [
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "processing",
+          "classification": "inferred",
+          "text": "Orchestrates processing of a single uploaded asset: it downloads the original, generates a thumbnail and metadata via image or video thumbnailers, uploads the thumbnail, updates the media row, and marks the row FAILED on error. It works with MediaRecordRepository, the R2 object store, ImageThumbnailer and VideoThumbnailer, and a MeterRegistry for metrics.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "health",
+          "classification": "inferred",
+          "text": "Exposes lightweight health endpoints including a public API root and a /api/ping liveness probe that return service status and the current time.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/health/PingController.java:1-31"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "user",
+          "classification": "inferred",
+          "text": "Provides data access for users, offering repository queries such as findByClerkUserId, search, count, and a pessimistic findByIdForUpdate used to serialise quota checks. It works as a JPA repository handling the User entity and its persistence.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/user/UserRepository.java:1-42"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "subscription",
+          "classification": "inferred",
+          "text": "The subscription domain resolves a user's effective plan (with whitelist/admin/demo overrides), enforces plan quotas such as max events, per-event photo/video limits and host storage caps, and exposes checks used during uploads and event creation; it works with PlanRepository, SubscriptionRepository, WhitelistedUserRepository, EventRepository, MediaRepository and UserRepository.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:1-156"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "promo",
+          "classification": "inferred",
+          "text": "The promo domain manages promo codes including creating, disabling and listing codes and redeeming them; on redeem it activates subscriptions via SubscriptionService, records a PromoCodeUsage row, updates redemption counts, and records an audit entry, and admin operations are protected by an AdminGuard.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/promo/PromoService.java:1-117"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "demo",
+          "classification": "inferred",
+          "text": "Provides demo-related HTTP endpoints for public demo info and admin-only demo reset and settings, and it works with DemoProperties, DemoSeeder, AdminGuard and AppProperties to build the guest URL and optionally expose demo credentials.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/demo/DemoController.java:1-93"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "whitelist",
+          "classification": "inferred",
+          "text": "Manages the whitelist by listing, adding and removing whitelisted emails while enforcing admin checks and recording audit events. It works with a WhitelistedUserRepository for persistence, an AdminGuard for authorization, and an AuditService for audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/whitelist/WhitelistService.java:1-60"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "analytics",
+          "classification": "inferred",
+          "text": "Computes dashboard analytics by aggregating media, membership and visit data and by recording distinct visits; it uses EventRepository, EventMembershipRepository, MediaRepository, EventVisitRepository, MembershipService and DemoGuard.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:1-145"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "persistence",
+          "classification": "inferred",
+          "text": "Represents the worker's slim JPA entity mapping of the media table, exposing the columns the worker reads or writes such as id, eventId, objectKey, contentType, mediaType, status, thumbnailKey, width, height, and durationSeconds. It works with Hibernate/JPA and the underlying media table schema.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/persistence/MediaRecord.java:1-54"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "r2",
+          "classification": "inferred",
+          "text": "Handles downloading objects to temporary files and uploading files to Cloudflare R2 using an S3-compatible S3Client, configured with a bucket from WorkerProperties. It works with the AWS SDK S3Client and the application's worker properties for bucket configuration.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/r2/R2ObjectStore.java:1-45"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "privacy",
+          "classification": "inferred",
+          "text": "The privacy domain permanently erases deleted media and soft-deleted events after a configurable grace period by deleting R2 objects and then removing database rows, using JdbcTemplate for queries and R2StorageService for object deletion.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:1-138"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "audit",
+          "classification": "inferred",
+          "text": "Records security- and moderation-relevant actions as audit log rows and saves them via an AuditLogRepository; its record method is transactional and stores event, actor, action, target and metadata fields.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/audit/AuditService.java:1-37"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "admin",
+          "classification": "inferred",
+          "text": "The admin domain contains services and controllers for administrative operations such as searching and managing users, archiving or removing events, transferring event ownership, setting user plans, and producing platform analytics. It works with user, event and media repositories and calls subscription/plan services and the audit service.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "event",
+          "classification": "inferred",
+          "text": "Manages persistent event membership including joining, listing, leaving and removing members and producing join/list DTOs; MembershipService collaborates with EventRepository, EventMembershipRepository, MediaRepository, R2StorageService, AuditService and DemoGuard.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/event/MembershipService.java:1-178"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "messaging",
+          "classification": "inferred",
+          "text": "Receives media-uploaded messages from RabbitMQ queues and delegates each event to the media processing component. It works with the MediaProcessor and is configured to listen to the queues defined in RabbitConfig.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:1-21"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "me",
+          "classification": "inferred",
+          "text": "The me domain provides endpoints for the current signed-in user such as joining events, listing and leaving events, and returning the current user's profile; its controller calls a MembershipService and uses the CurrentUser principal and the HTTP request to obtain client IP information.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/me/MeController.java:1-65"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "report",
+          "classification": "inferred",
+          "text": "The report domain accepts reports of individual media items from gallery viewers, rate-limits by IP, stores a salted reporter IP hash and a MediaReport row, records audit events, and auto-hides media when a child-safety report is received or an open-report threshold is reached by updating the media's moderation state.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:1-97"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "billing",
+          "classification": "inferred",
+          "text": "Talks to the Stripe REST API to create customers, checkout sessions and billing portal sessions and to verify webhook signatures, using a JDK HttpClient, ObjectMapper and configurable secret/price values.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:1-200"
+          ],
+          "verdict": "correct"
+        }
+      ]
+    },
+    {
+      "run": "sol-1",
+      "model": "gpt-6-sol",
+      "served_models": [
+        "gpt-6-sol"
+      ],
+      "cost_usd_at_profile": "0.037888",
+      "requests": 4,
+      "input_tokens": 44942,
+      "output_tokens": 1892,
+      "seconds": 16.9,
+      "subjects": 24,
+      "explained": 24,
+      "inferred": 24,
+      "batches": [
+        "complete",
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "rejected": {},
+      "statements": [
+        {
+          "subject": "EventShareApplication",
+          "classification": "inferred",
+          "text": "EventShareApplication is the Spring Boot backend for event media uploads and administration. It works with the eventshare database, Cloudflare R2, Clerk authentication and Stripe payments.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-frontend",
+          "classification": "inferred",
+          "text": "The Next.js frontend provides API functions for events, galleries, uploads, owner controls and billing. It works with the backend over HTTP and uploads file bytes directly to Cloudflare R2 using presigned URLs.",
+          "cites": [
+            "frontend/src/lib/api.ts:1-200"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "WorkerApplication",
+          "classification": "inferred",
+          "text": "WorkerApplication processes uploaded photos and videos, generating thumbnails and updating media records. It works with the eventshare database, Cloudflare R2 and RabbitMQ.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-mobile",
+          "classification": "inferred",
+          "text": "The React Native mobile application provides API functions for joining events, viewing galleries, uploading media and creating events. It works with the backend over HTTP.",
+          "cites": [
+            "mobile/src/lib/api.ts:1-146"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare database",
+          "classification": "inferred",
+          "text": "The eventshare database is a PostgreSQL data store for records including users, events and event memberships. It is used by the backend and worker.",
+          "cites": [
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "processing",
+          "classification": "inferred",
+          "text": "The processing domain generates image or video thumbnails and metadata for uploaded media and updates media records and processing metrics. It works with media-upload events, the media repository, thumbnail generators, and the R2 object store.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "health",
+          "classification": "inferred",
+          "text": "Health provides a public API root response and a lightweight liveness endpoint. Both report the API service name and status.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/health/PingController.java:1-31"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "user",
+          "classification": "inferred",
+          "text": "The user domain provides repository access to user records, including lookup by Clerk ID, search, counts, and a locking query. It works with the backend’s user table.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/user/UserRepository.java:1-42"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "subscription",
+          "classification": "inferred",
+          "text": "The subscription domain resolves users’ effective plans and enforces event, upload, and storage limits, as well as host ZIP-export eligibility. It works with plans, subscriptions, whitelisted users, events, media, and users.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:1-156"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "promo",
+          "classification": "inferred",
+          "text": "The promo domain manages promo codes and redemptions, including subscription grants and discount acceptance. It works with promo and usage repositories, SubscriptionService, audit records, and admin authorization.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/promo/PromoService.java:1-117"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "demo",
+          "classification": "inferred",
+          "text": "Demo exposes demo-mode information and admin-only demo information and reset endpoints. It works with demo settings, the demo seeder, and admin authorization.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/demo/DemoController.java:1-93"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "whitelist",
+          "classification": "inferred",
+          "text": "The whitelist domain manages admin-authorized listing, addition, and removal of whitelisted email entries. It works with the whitelist repository, user records for admin checks, and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/whitelist/WhitelistService.java:1-60"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "analytics",
+          "classification": "inferred",
+          "text": "Analytics provides owner and user dashboard metrics and tracks distinct event visits. It works with event memberships, media, visits, and the membership service.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:1-145"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "persistence",
+          "classification": "inferred",
+          "text": "The worker’s persistence domain maps the media table columns used by the worker, including object keys, status, thumbnails, and media metadata. It works with the database schema used by the backend.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/persistence/MediaRecord.java:1-54"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "r2",
+          "classification": "inferred",
+          "text": "The r2 domain provides object download and upload operations for the worker. It works with an S3 client and the configured R2 bucket.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/r2/R2ObjectStore.java:1-45"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "privacy",
+          "classification": "inferred",
+          "text": "The privacy domain permanently erases deleted media and events, including associated R2 objects and database rows. Its purge job works with JDBC, R2 storage, and metrics.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:1-138"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "audit",
+          "classification": "inferred",
+          "text": "Audit records security- and moderation-relevant actions. Its records include event, actor, target, metadata, and IP address details and are saved through the audit log repository.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/audit/AuditService.java:1-37"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "media",
+          "classification": "inferred",
+          "text": "The media domain handles upload requests, including content validation, membership checks, upload quotas, media records, and presigned R2 upload URLs. It works with event and membership repositories, R2 storage, and PlanLimitService.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "admin",
+          "classification": "inferred",
+          "text": "The admin domain handles user and event administration and platform statistics. It works with user, event and media repositories, subscription and plan services, access checks and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "event",
+          "classification": "inferred",
+          "text": "The event domain manages event memberships, including joining, listing a user's events, leaving, and owner-managed member access. Its membership service works with event and membership repositories, audit logging, and demo access checks.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/event/MembershipService.java:1-178"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "messaging",
+          "classification": "inferred",
+          "text": "The worker’s messaging domain handles media-upload events from the photo and video RabbitMQ queues. Its listener works with the media processor.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:1-21"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "me",
+          "classification": "inferred",
+          "text": "The me domain provides signed-in users with event joining, event listings, membership removal, and profile access. It works with MembershipService and the current user.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/me/MeController.java:1-65"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "report",
+          "classification": "inferred",
+          "text": "The report domain handles viewer reports of visible media, limits duplicate reports, and can hide reported items based on report reason or open report count. It works with media, event and report repositories, rate limiting, and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:1-97"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "billing",
+          "classification": "inferred",
+          "text": "Billing works with Stripe for customer, checkout, and billing portal sessions and for webhook signature verification. It uses configured plan prices and Stripe credentials.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:1-200"
+          ],
+          "verdict": "correct"
+        }
+      ]
+    },
+    {
+      "run": "sol-2",
+      "model": "gpt-6-sol",
+      "served_models": [
+        "gpt-6-sol"
+      ],
+      "cost_usd_at_profile": "0.058662",
+      "requests": 4,
+      "input_tokens": 44942,
+      "output_tokens": 2032,
+      "seconds": 20.0,
+      "subjects": 24,
+      "explained": 24,
+      "inferred": 24,
+      "batches": [
+        "complete",
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "rejected": {},
+      "statements": [
+        {
+          "subject": "EventShareApplication",
+          "classification": "inferred",
+          "text": "The Spring Boot backend handles event media uploads and administrative operations. It works with event, user and media repositories, Cloudflare R2 storage, plan limits and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-frontend",
+          "classification": "inferred",
+          "text": "The Next.js frontend provides API functions for events, galleries, uploads, owner management and billing. It works with the backend API and uploads file bytes directly to Cloudflare R2 using presigned URLs.",
+          "cites": [
+            "frontend/src/lib/api.ts:1-200"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "WorkerApplication",
+          "classification": "inferred",
+          "text": "The worker processes uploaded photos and videos into thumbnails and metadata. It works with media records and Cloudflare R2 object storage.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-mobile",
+          "classification": "inferred",
+          "text": "The React Native mobile application provides API functions for viewing and joining events, browsing galleries, uploading media and creating events. It works with the backend API.",
+          "cites": [
+            "mobile/src/lib/api.ts:1-146"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare database",
+          "classification": "inferred",
+          "text": "The PostgreSQL database stores users, events and event memberships, as well as media records used by the backend. Its schema is defined through migrations.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "processing",
+          "classification": "inferred",
+          "text": "The processing domain generates image or video thumbnails and metadata for uploaded media. It works with media records, R2 object storage, thumbnail generators, and metrics.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "health",
+          "classification": "inferred",
+          "text": "Health provides a public API root response and a lightweight API liveness endpoint. Both identify the service and report its status.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/health/PingController.java:1-31"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "user",
+          "classification": "inferred",
+          "text": "The user domain provides repository access to user records, including lookup by Clerk user ID, searches, and user counts. It also provides a locked lookup used for quota checks.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/user/UserRepository.java:1-42"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "subscription",
+          "classification": "inferred",
+          "text": "The subscription domain resolves users’ effective plans and enforces event, upload, and storage limits. It works with subscriptions, plans, whitelist status, users, events, and media.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:1-156"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "promo",
+          "classification": "inferred",
+          "text": "The promo domain manages promo codes and their redemption. It works with user subscriptions, redemption records, and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/promo/PromoService.java:1-117"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "demo",
+          "classification": "inferred",
+          "text": "Demo exposes demo-mode information and a guest link, with optional demo logins. It also provides admin-protected demo settings and a data reset through the demo seeder.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/demo/DemoController.java:1-93"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "whitelist",
+          "classification": "inferred",
+          "text": "The whitelist domain manages entries for administrators, including listing, adding, and removing them. It works with the whitelist repository, an admin guard, and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/whitelist/WhitelistService.java:1-60"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "analytics",
+          "classification": "inferred",
+          "text": "Analytics provides owner and user dashboard figures and tracks distinct event visits. It works with event, membership, media, and visit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:1-145"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "persistence",
+          "classification": "inferred",
+          "text": "The worker persistence domain maps the media table fields needed for processing. Its media records and repository are used to store thumbnail details, dimensions, duration, and processing status.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/persistence/MediaRecord.java:1-54",
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "r2",
+          "classification": "inferred",
+          "text": "The r2 domain provides object downloads and uploads for the worker. It uses an S3 client and a configured bucket.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/r2/R2ObjectStore.java:1-45"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "privacy",
+          "classification": "inferred",
+          "text": "The privacy domain includes permanent removal of deleted media and events. It works with database records and R2 objects, including media originals and thumbnails.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:1-138"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "audit",
+          "classification": "inferred",
+          "text": "Audit records security- and moderation-relevant actions. Its log entries contain event, actor, action, target, metadata, and IP address information.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/audit/AuditService.java:1-37"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "media",
+          "classification": "inferred",
+          "text": "The media domain handles upload requests, including content validation, membership checks, and media records. It works with events, plan limits, and R2 object storage.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "admin",
+          "classification": "inferred",
+          "text": "The admin domain handles user and event management and platform statistics. It works with user, event and media repositories, subscription and plan services, admin authorization and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "event",
+          "classification": "inferred",
+          "text": "Event manages signed-in users’ event memberships, including joining, leaving, listing members, and owner removal of members. It works with event and membership repositories, audit records, and demo management checks.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/event/MembershipService.java:1-178"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "messaging",
+          "classification": "inferred",
+          "text": "The worker messaging domain handles media-upload events from photo and video RabbitMQ queues and passes them to the media processor.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:1-21"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "me",
+          "classification": "inferred",
+          "text": "The me domain provides signed-in users with event joining, event lists, membership removal, and profile access. It works with the membership service and current user.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/me/MeController.java:1-65"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "report",
+          "classification": "inferred",
+          "text": "The report domain handles viewer reports of event media and can hide reported items under its moderation rules. It works with events, media, report records, rate limiting, and auditing.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:1-97"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "billing",
+          "classification": "inferred",
+          "text": "Billing works with Stripe to create customers, checkout sessions, and billing portal sessions, and to verify webhook signatures. It uses configured plan prices and checkout URLs.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:1-200"
+          ],
+          "verdict": "correct"
+        }
+      ]
+    },
+    {
+      "run": "sol-3",
+      "model": "gpt-6-sol",
+      "served_models": [
+        "gpt-6-sol"
+      ],
+      "cost_usd_at_profile": "0.056882",
+      "requests": 4,
+      "input_tokens": 44942,
+      "output_tokens": 1943,
+      "seconds": 18.6,
+      "subjects": 24,
+      "explained": 24,
+      "inferred": 24,
+      "batches": [
+        "complete",
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "rejected": {},
+      "statements": [
+        {
+          "subject": "EventShareApplication",
+          "classification": "inferred",
+          "text": "EventShareApplication is the Spring Boot backend for event, media, and administrative operations. Its media service works with the database, Cloudflare R2, event memberships, and plan limits.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176",
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-frontend",
+          "classification": "inferred",
+          "text": "The Next.js frontend provides API functions for joining and managing events, galleries, uploads, dashboards, and billing. It works with the backend API and uploads file bytes directly to Cloudflare R2 through presigned URLs.",
+          "cites": [
+            "frontend/src/lib/api.ts:1-200"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "WorkerApplication",
+          "classification": "inferred",
+          "text": "WorkerApplication is the Spring Boot worker that processes uploaded photos and videos into thumbnails and metadata. It works with media records and Cloudflare R2 object storage.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare-mobile",
+          "classification": "inferred",
+          "text": "The React Native mobile app provides API functions for viewing and joining events, browsing galleries, uploading media, and creating events. It works with the backend API.",
+          "cites": [
+            "mobile/src/lib/api.ts:1-146"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "eventshare database",
+          "classification": "inferred",
+          "text": "The eventshare database is a PostgreSQL store used by the backend and worker. Its schema includes users, host-owned events, and event memberships for authenticated participants and anonymous guests.",
+          "cites": [
+            "backend/src/main/resources/db/migration/V1__init.sql:1-80"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "processing",
+          "classification": "inferred",
+          "text": "The processing domain generates image or video thumbnails and metadata for uploaded media and records processing status. It works with media persistence, R2 object storage, thumbnail generators, and metrics.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/processing/MediaProcessor.java:1-118"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "health",
+          "classification": "inferred",
+          "text": "Health provides a public API root response and a lightweight API liveness endpoint. Both return the service name and status.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/health/PingController.java:1-31"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "user",
+          "classification": "inferred",
+          "text": "The user domain provides repository access to user records, including lookup by Clerk user ID, searches, and counts. It works with the backend’s user table.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/user/UserRepository.java:1-42"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "subscription",
+          "classification": "inferred",
+          "text": "The subscription domain resolves users’ effective plans and enforces event, upload, and storage limits. It works with plans, subscriptions, whitelist entries, users, events, and media records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/subscription/PlanLimitService.java:1-156"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "promo",
+          "classification": "inferred",
+          "text": "The promo domain manages promo-code redemption and administrator code management. It works with promo-code and usage records, SubscriptionService for plan grants, and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/promo/PromoService.java:1-117"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "demo",
+          "classification": "inferred",
+          "text": "Demo exposes demo-mode information and admin-only information and reset endpoints. It works with demo configuration, the demo seeder, and the admin guard.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/demo/DemoController.java:1-93"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "whitelist",
+          "classification": "inferred",
+          "text": "The whitelist domain manages entries that admins can list, add, and remove. It works with the user domain for admin identity, an admin guard for authorization, and the audit service for change records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/whitelist/WhitelistService.java:1-60"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "analytics",
+          "classification": "inferred",
+          "text": "Analytics provides event-owner and user dashboards with media, membership, and visitor counts. It works with event visits, event memberships, media, and the membership service.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/analytics/AnalyticsService.java:1-145"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "persistence",
+          "classification": "inferred",
+          "text": "The worker’s persistence domain maps the media table fields the worker uses, including object keys, status, thumbnail keys, and media metadata. It works with the database schema shared with the API.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/persistence/MediaRecord.java:1-54"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "r2",
+          "classification": "inferred",
+          "text": "The r2 domain provides object downloads and uploads through an S3 client. It works with the configured R2 bucket and local files.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/r2/R2ObjectStore.java:1-45"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "privacy",
+          "classification": "inferred",
+          "text": "The privacy domain handles permanent removal of deleted media and events. It works with database records and Cloudflare R2 objects, including media originals and thumbnails.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/privacy/MediaPurgeJob.java:1-138"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "audit",
+          "classification": "inferred",
+          "text": "Audit records security- and moderation-relevant actions, including the actor, target, metadata, and IP address. It stores those records through the audit log repository.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/audit/AuditService.java:1-37"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "media",
+          "classification": "inferred",
+          "text": "The media domain manages upload requests, including content-type and size checks, membership validation, plan limits, and presigned Cloudflare R2 upload URLs. It works with event and media records, storage, and PlanLimitService.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/media/MediaService.java:1-176"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "admin",
+          "classification": "inferred",
+          "text": "The backend admin domain handles user and event administration and platform statistics. It works with user, event, and media repositories, subscription and plan services, admin authorization, and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/admin/AdminService.java:1-180"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "event",
+          "classification": "inferred",
+          "text": "Event manages signed-in users’ event memberships, including joining, listing their events, leaving, and owner-managed member lists and removals. It works with event and membership repositories, audit recording, and demo management checks.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/event/MembershipService.java:1-178"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "messaging",
+          "classification": "inferred",
+          "text": "The worker’s messaging domain handles media-upload events from the photo and video RabbitMQ queues. It passes those events to the media processor.",
+          "cites": [
+            "worker/src/main/java/com/eventshare/worker/messaging/MediaProcessingListener.java:1-21"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "me",
+          "classification": "inferred",
+          "text": "The me domain provides signed-in users with event joining, event listings, membership removal, and profile information. It works with MembershipService and the current user.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/me/MeController.java:1-65"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "report",
+          "classification": "inferred",
+          "text": "The report domain handles viewer reports of event media, limiting duplicate reports by a hash of the reporter’s IP and hiding media based on report reason or open-report count. It works with event, media, report, and audit records.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/report/MediaReportService.java:1-97"
+          ],
+          "verdict": "correct"
+        },
+        {
+          "subject": "billing",
+          "classification": "inferred",
+          "text": "Billing includes a gateway for Stripe customer, checkout, and billing-portal sessions and webhook signature verification. It works with Stripe using configured prices and URLs.",
+          "cites": [
+            "backend/src/main/java/com/eventshare/api/billing/StripeGateway.java:1-200"
+          ],
+          "verdict": "correct"
+        }
+      ]
+    }
+  ],
+  "total_cost_usd_at_profile": "0.210545"
+}

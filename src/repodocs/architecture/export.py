@@ -24,6 +24,7 @@ from typing import Any
 from ..common import canonical_json, markdown_text
 from ..config import ProjectConfig
 from ..errors import ConfigError
+from .explain import explanation_artifacts
 from .discovery import STATUS_CURRENT, SUPPORT_REASONS, load_view, saved_context_path
 from .navigation import MAP_NAME, evidence_map, repository_remotes
 from .render import ALTERNATIVES_NAME, BANNER, node_key, project, render_alternatives, render_view
@@ -141,13 +142,17 @@ def architecture_artifacts(
     ``include_html=False`` skips the page, which needs the optional Mermaid bundle, for checks that only compare files.
     """
 
+    # Explanations of the deterministic diagrams (#128) do not depend on a discovered view.
+    explained, explained_warnings = explanation_artifacts(config, ir)
     status, view, reason = load_view(config, ir)
     if status != STATUS_CURRENT or view is None:
-        return {}, ([] if status == "missing" else [f"The architecture view is {status}: {reason}; no architecture diagrams were generated"])
+        warnings = [] if status == "missing" else [f"The architecture view is {status}: {reason}; no architecture diagrams were generated"]
+        return explained, warnings + explained_warnings
     context = json.loads(saved_context_path(config, view["provenance"]["context_hash"]).read_text(encoding="utf-8"))
     diagrams = render_view(view)
     evidence = evidence_map(view, context, ir, repository_remotes(config, ir), diagrams=sorted(diagrams))
     artifacts = dict(diagrams)
+    artifacts.update(explained)
     artifacts[MAP_NAME] = canonical_json(evidence)
     # Targets are generated, identity-bound filenames, never model-supplied URLs.
     index = ["# Architecture diagram views", "", BANNER, "", f"Discovery status: {view['status']}.", "",
@@ -174,7 +179,7 @@ def architecture_artifacts(
                 "or turn the setting off. The export is never produced in a different form"
             )
         artifacts[HTML_NAME] = build_html(view, diagrams, evidence, bundle)
-    return artifacts, []
+    return artifacts, explained_warnings
 
 
 def validate_export_page(content: str) -> None:

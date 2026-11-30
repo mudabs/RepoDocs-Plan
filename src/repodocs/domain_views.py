@@ -14,6 +14,7 @@ inferred fact (by JPA table name), so those edges are dashed. Every node and edg
 
 from __future__ import annotations
 
+import posixpath
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -58,6 +59,23 @@ def detail_name(service_name: str, domain: str) -> str:
 def render_domain_views(ir: dict[str, Any]) -> dict[str, str]:
     """``{file name: Mermaid}`` for every Spring Boot service with classes; empty when there is none."""
 
+    return _build(ir)[0]
+
+
+def domain_facts(ir: dict[str, Any]) -> dict[str, Any]:
+    """The domain map as data for the architecture model's context (#128), from the same build as ``domains.mmd``.
+
+    Each domain node names its service's application node (``application``, the system-view key) and the directory its
+    classes live in (``root``). Each edge is every constructor or field dependency from one domain to another, with
+    its count; all are observed, so all are solid, including the weak ones the drawn map leaves out. Links to shared and
+    configuration packages are left out: those packages are listed but are not components of their own.
+    """
+
+    return _build(ir)[1]
+
+
+def _build(ir: dict[str, Any]) -> tuple[dict[str, str], dict[str, Any]]:
+
     nodes = {node["id"]: node for node in ir["nodes"]}
     evidence = {item["id"]: item for item in ir.get("evidence", [])}
     services = sorted((node for node in nodes.values() if node["type"] == "service" and node["attributes"].get("framework") == "Spring Boot"
@@ -93,6 +111,7 @@ def render_domain_views(ir: dict[str, Any]) -> dict[str, str]:
             tables_of.setdefault(relationship["source"], []).append((relationship["target"], relationship["evidence_ids"]))
 
     artifacts: dict[str, str] = {}
+    facts: dict[str, Any] = {"nodes": [], "edges": []}
     map_lines = ["flowchart LR", "    %% Backend domains: classes grouped by package below each service's base package (deterministic)."]
     any_domain = False
     for service in services:
@@ -144,6 +163,13 @@ def render_domain_views(ir: dict[str, Any]) -> dict[str, str]:
             shape = ("([", "])") if name in SHARED_DOMAINS else ("[", "]")
             map_lines.append(f'        {domain_keys[name]}{shape[0]}"{_quoted(" · ".join(parts))}"{shape[1]}')
             map_lines.append(f"        %% evidence {domain_keys[name]}: {refs(i for item in members for i in item.get('evidence_ids', []))}")
+            files = sorted({evidence[i]["path"] for item in members for i in item.get("evidence_ids", []) if i in evidence})
+            directories = {posixpath.dirname(path) for path in files}
+            facts["nodes"].append({
+                "id": domain_keys[name], "kind": "domain", "name": name, "summary": " · ".join(parts),
+                "repository_id": service["attributes"].get("repository_id", ""), "application": _key("app", service["id"]),
+                "root": posixpath.commonpath(sorted(directories)) if directories else "", "shared": name in SHARED_DOMAINS,
+            })
         if shared:
             map_lines.append("        end")
         map_lines.append("    end")
@@ -156,6 +182,10 @@ def render_domain_views(ir: dict[str, Any]) -> dict[str, str]:
         for (source, target), found in sorted(crossing.items()):
             # Every dependency is cited; only stronger links between feature domains are drawn, to keep the map readable.
             map_lines.append(f"    %% evidence {domain_keys[source]} -> {domain_keys[target]}: {refs(i for r in found for i in r['evidence_ids'])}")
+            if source not in SHARED_DOMAINS and target not in SHARED_DOMAINS:  # shared packages are not components (#128)
+                facts["edges"].append({"id": f"{domain_keys[source]}->{domain_keys[target]}", "source": domain_keys[source],
+                                       "target": domain_keys[target], "basis": "solid", "kinds": ["depends-on"],
+                                       "label": _count(len(found), "dependency")})
             if source in SHARED_DOMAINS or target in SHARED_DOMAINS or len(found) < MIN_MAP_DEPENDENCIES:
                 continue
             map_lines.append(f'    {domain_keys[source]} -->|"{_count(len(found), "dependency")}"| {domain_keys[target]}')
@@ -234,4 +264,4 @@ def render_domain_views(ir: dict[str, Any]) -> dict[str, str]:
     if any_domain:
         map_lines.append(f"    %% Edges: {MIN_MAP_DEPENDENCIES} or more constructor or field dependencies between feature domains. Weaker links and links to shared packages are cited above and drawn in each domain's detail view.")
         artifacts[MAP_ARTIFACT] = "\n".join(map_lines) + "\n"
-    return artifacts
+    return artifacts, facts
