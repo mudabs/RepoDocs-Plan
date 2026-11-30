@@ -122,6 +122,21 @@ What the hand review found:
   - The automatic scorer undercounts when component members overlap: DigitalBoneBox gpt-5-mini scored 0 connections although all five are true.
 - This is one run per subject and model. It separates "the approach" from "a small local model", but does not measure run-to-run variance.
 
+## Model on the fact graph: EventShare, gpt-5-mini and gpt-6-sol (2026-11-29, #122)
+
+This run uses the #122 engine: context 1.1 with the system-view fact graph and the complete file list, and prompt 1.1 with fact citations. It was scored against the owner's expected list for EventShare at `93970207`, which has 28 components and 68 relationships. The owner approved a $2 total cap. Raw numbers and the hand review are in [`fact-graph-openai.json`](fact-graph-openai.json).
+
+| Model | Requests | Tokens in / out | Cost at profile | Components P / R | Connections covered | Connection P / R |
+| --- | --- | --- | --- | --- | --- | --- |
+| gpt-5-mini | 1 | 21,676 / 7,611 | $0.021 | 1.00 / 0.25 (7 of 28) | 5 of 68 | 0.71 / 0.07 |
+| gpt-6-sol | 3 | 96,966 / 6,352 | $0.127 | 1.00 / 0.21 (6 of 28) | 3 of 68 | 0.50 / 0.04 |
+
+- **Fact citations work as designed.** Both models cited fact edges for the web-to-API, mobile-to-API and API-to-database links, and the engine marked those supported (`fact-edge`). Citations to external-service edges were checked and stayed unverified (`fact-edge-mismatch`), as ADR-043 specifies.
+- **Hand review:** 12 of 13 proposed edges are correct and 1 is partly correct (the worker's database use is understated). None is wrong.
+- **Recall is the weakness.** The models propose six or seven coarse components. The expected list names the API's 13 modules, the gateways and monitoring.
+- **Scorer fix.** The matcher broke ties between nested expected components by name. It now prefers the most specific one. gpt-5-mini's scores as run were component P 0.86 / R 0.21 and 0 connections covered; the table shows the corrected scores. No model call was repeated.
+- **Not yet shown:** whether the fact graph helps. No same-model run on the engine without #122 has been made.
+
 ## Owner decision required
 
 Pending. Nothing in this report is a go/no-go, and the owner records the decision on #54.
