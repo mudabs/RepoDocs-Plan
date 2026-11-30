@@ -18,7 +18,7 @@
     }
   },
   "properties": {
-    "context_version": {"const": "1.1"},
+    "context_version": {"const": "1.2"},
     "source_ir_hash": {"type": "string", "minLength": 1},
     "policy": {
       "type": "object",
@@ -69,9 +69,10 @@
         "nodes": {"type": "array", "items": {
           "type": "object", "required": ["id", "kind", "name"], "additionalProperties": false,
           "properties": {
-            "id": {"type": "string", "minLength": 1}, "kind": {"enum": ["application", "data-store", "external-service"]},
+            "id": {"type": "string", "minLength": 1}, "kind": {"enum": ["application", "data-store", "external-service", "domain"]},
             "name": {"type": "string"}, "summary": {"type": "string"}, "repository_id": {"type": "string"}, "root": {"type": "string"},
-            "paths": {"type": "array", "items": {"type": "string"}}
+            "paths": {"type": "array", "items": {"type": "string"}},
+            "application": {"type": "string"}, "shared": {"type": "boolean"}
           }
         }},
         "edges": {"type": "array", "items": {

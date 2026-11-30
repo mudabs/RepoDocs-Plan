@@ -22,6 +22,7 @@ from ..ai.bundle import REDACTION_RULES_VERSION, redact_text
 from ..common import canonical_json, sha256_bytes, sha256_text
 from ..config import ARCHITECTURE_BUDGET_DEFAULTS, ProjectConfig
 from ..ir import ir_hash
+from ..domain_views import domain_facts
 from ..system_view import system_facts
 from .source_index import (
     CODE_SUFFIXES, CONFIG_CANDIDATE_SUFFIXES, LAYERS, ROLE_TOKENS, SUPPORTED_SUFFIXES, choose_span as pick_span,
@@ -29,7 +30,7 @@ from .source_index import (
 )
 
 
-CONTEXT_VERSION = "1.1"  # 1.1: the system-view fact graph and a complete file list when it fits (#122)
+CONTEXT_VERSION = "1.2"  # 1.1: the system-view fact graph and a complete file list when it fits (#122); 1.2: backend domains (#128)
 SELECTION_VERSION = "1.1"
 CONTEXT_FILENAME = "architecture-context.json"
 
@@ -58,9 +59,10 @@ MANIFEST_MAX_LINES = 80
 MIN_SUBSTANTIVE_BYTES = 350  # about ten lines; smaller files rank after every substantive file
 INVENTORY_FILES_PER_DIRECTORY = 12
 FACTS_NOTE = (
-    "Facts extracted without a model. Each edge's basis is solid (imported, configured, or an HTTP call with a literal path)"
-    " or dashed (declared only, inferred mapping, or a path pattern). Cite an edge's id in a connection's `fact` when the"
-    " connection is that edge."
+    "Facts extracted without a model. Each edge's basis is solid (imported, configured, an HTTP call with a literal path, or"
+    " constructor and field dependencies between backend domains) or dashed (declared only, inferred mapping, or a path"
+    " pattern). A domain is a backend package of an application, with the directory its classes live in. Cite an edge's id"
+    " in a connection's `fact` when the connection is that edge."
 )
 # A fitted total is shared by at least this many excerpts, each at least this large.
 FITTED_EXCERPTS = 14
@@ -447,6 +449,9 @@ class ContextResolver:
         if self._facts is not None:
             return self._facts
         graph = system_facts(self.ir) or {"nodes": [], "edges": []}
+        # Backend domains (#128) come after the system level, so a cut to fit the budget drops them first.
+        domains = domain_facts(self.ir)
+        graph = {"nodes": graph["nodes"] + domains["nodes"], "edges": graph["edges"] + domains["edges"]}
         redactions = 0
 
         def clean(value: str) -> str:
@@ -466,7 +471,7 @@ class ContextResolver:
         kept = {node["id"] for node in nodes}
         edges = [{**edge, "label": clean(edge["label"])} for edge in graph["edges"] if edge["source"] in kept and edge["target"] in kept]
         result = {"note": FACTS_NOTE, "nodes": nodes, "edges": edges, "truncated": False}
-        limit = self.budgets["max_context_bytes"] // 8
+        limit = self.budgets["max_context_bytes"] // 6  # one sixth: the densest information in the context (#128)
         while (result["edges"] or result["nodes"]) and sent_size(result) > limit:
             name = "edges" if result["edges"] else "nodes"
             result[name] = result[name][: len(result[name]) * 3 // 4]

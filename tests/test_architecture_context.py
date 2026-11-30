@@ -879,6 +879,7 @@ def test_the_inventory_lists_shallow_entries_first_and_cuts_every_list_to_fit_it
 
 
 def test_the_fact_graph_reaches_the_context_counted_validated_and_the_same_as_the_system_view(tmp_path: Path, capsys) -> None:
+    from repodocs.domain_views import domain_facts
     from repodocs.system_view import system_facts
 
     repository = tmp_path / "spring"
@@ -888,8 +889,11 @@ def test_the_fact_graph_reaches_the_context_counted_validated_and_the_same_as_th
     bundle = bundle_of(root)
 
     valid(bundle)
-    expected = system_facts(read_ir(root))
-    assert expected and expected["nodes"], "the fixture has an application"
+    system, domains = system_facts(read_ir(root)), domain_facts(read_ir(root))
+    assert system and system["nodes"] and domains["nodes"], "the fixture has an application with domains"
+    # System level first, then the backend domains (#128), so a cut to fit drops domains first.
+    expected = {"nodes": system["nodes"] + domains["nodes"], "edges": system["edges"] + domains["edges"]}
+    assert {node["application"] for node in domains["nodes"]} <= {node["id"] for node in system["nodes"]}
     assert [node["id"] for node in bundle["facts"]["nodes"]] == [node["id"] for node in expected["nodes"]]
     assert [edge["id"] for edge in bundle["facts"]["edges"]] == [edge["id"] for edge in expected["edges"]]
     assert bundle["facts"]["truncated"] is False
@@ -908,7 +912,7 @@ def test_an_application_under_a_denied_directory_is_not_disclosed(tmp_path: Path
 
     monkeypatch.setattr(context_module, "DENIED_DIRECTORIES", context_module.DENIED_DIRECTORIES | {"service"})
     hidden = resolver_for(root).facts()[0]
-    assert not [node for node in hidden["nodes"] if node["kind"] == "application"]
+    assert not [node for node in hidden["nodes"] if node["kind"] in ("application", "domain")], "its domains are hidden too"
     kept = {node["id"] for node in hidden["nodes"]}
     assert all(edge["source"] in kept and edge["target"] in kept for edge in hidden["edges"])
 

@@ -58,3 +58,20 @@ The consent screen says so. Consent, budgets and preflight are unchanged.
   - the owner judges the result against a GitDiagram-style baseline.
 
   None of that is claimed here.
+
+## Amendment (2026-11-29, #128): backend domains
+
+The first scored runs showed that the system-level graph made edges checkable but did not make the model more detailed. Every run proposed five to seven coarse components against 28 expected, and the API's modules were never named. Those modules are already extracted by the domain views (ADR-042).
+
+- **Context 1.2 adds the domain map** to `facts`, built from the same code as `domains.mmd` (`domain_views.domain_facts`):
+  - one `domain` node per package below a Spring Boot service's base package, with its counts, its directory (`root`), its application's node id (`application`) and whether it is a shared or configuration package;
+  - one solid edge per pair of feature domains linked by constructor or field dependencies, with the count.
+
+  Links to shared and configuration packages are left out, because those packages are not components. Domain facts follow the system level, so a cut to fit the budget drops them first.
+- **Budget share:** the fact graph's share rises from one eighth to one sixth of `max_context_bytes`. EventShare's 34 nodes and 53 edges (26 KB) then fit whole at default budgets, with the same excerpts as before.
+- **Prompt 1.2:**
+  - asks for one component per backend feature domain, with the files under its `root` as members, connected as the domain edges show;
+  - drops "prefer a few" and "fewer items", which pulled the other way.
+- **Citations:** a domain edge is checked like an application edge. Every member file of each component must sit under that end's `root`, in the edge's direction.
+- **Compatibility:** stored 1.1 contexts and views need a refresh.
+
