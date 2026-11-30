@@ -10,25 +10,269 @@
     "domains": "feat/domain-facts-128, context 1.2 / prompt 1.2 (#128: plus the backend domain map, one component per feature domain)"
   },
   "runs": [
-    {"run": "main-1", "cost_usd": "0.013478", "output_tokens": 6463, "components_found": 4, "connections_covered": 3, "connection_precision": 0.75,
-     "edges": [["EventShare API -> Cloudflare R2", "writes", "correct"], ["EventShare API -> PostgreSQL", "reads", "correct"],
-               ["Mobile app -> EventShare API", "calls", "correct"], ["Web frontend -> EventShare API", "calls", "correct"]]},
-    {"run": "main-2", "cost_usd": "0.015362", "output_tokens": 7405, "components_found": 4, "connections_covered": 3, "connection_precision": 1.0,
-     "edges": [["eventshare-frontend -> EventShareApplication", "calls", "correct"], ["EventShareApplication -> eventshare database", "reads", "correct"],
-               ["eventshare-mobile -> EventShareApplication", "calls", "correct"]]},
-    {"run": "main-3", "cost_usd": "0.015854", "output_tokens": 7651, "components_found": 8, "connections_covered": 4, "connection_precision": 0.5714,
-     "edges": [["Backend API -> Clerk", "depends-on", "correct"], ["Backend API -> Cloudflare R2", "writes", "correct"], ["Backend API -> Stripe", "depends-on", "correct"],
-               ["Backend API -> PostgreSQL", "reads", "correct"], ["Frontend -> Backend API", "calls", "correct"],
-               ["Backend API -> Media processing", "publishes", "partly correct: completion marks rows for the in-process scheduler to poll; nothing is published"],
-               ["Frontend -> Clerk", "depends-on", "correct"]]},
-    {"run": "domains-1", "cost_usd": "0.022852", "output_tokens": 8000, "status": "failed: the response reached the 8,000-token output limit and was incomplete; no view was stored"},
-    {"run": "domains-2", "cost_usd": "0.015443", "output_tokens": 7363, "components_found": 6, "connections_covered": 3, "connection_precision": 1.0,
-     "note": "Named only two domains (admin, analytics) as components and drew no edge for them.",
-     "edges": [["EventShare API -> PostgreSQL", "reads", "correct"], ["eventshare-frontend -> EventShare API", "calls", "correct"],
-               ["eventshare-mobile -> EventShare API", "calls", "correct"]]},
-    {"run": "domains-3", "cost_usd": "0.022852", "output_tokens": 8000, "status": "failed: same output limit as domains-1"}
+    {
+      "run": "main-1",
+      "cost_usd": "0.013478",
+      "output_tokens": 6463,
+      "components_found": 4,
+      "connections_covered": 3,
+      "connection_precision": 0.75,
+      "edges": [
+        [
+          "EventShare API -> Cloudflare R2",
+          "writes",
+          "correct"
+        ],
+        [
+          "EventShare API -> PostgreSQL",
+          "reads",
+          "correct"
+        ],
+        [
+          "Mobile app -> EventShare API",
+          "calls",
+          "correct"
+        ],
+        [
+          "Web frontend -> EventShare API",
+          "calls",
+          "correct"
+        ]
+      ]
+    },
+    {
+      "run": "main-2",
+      "cost_usd": "0.015362",
+      "output_tokens": 7405,
+      "components_found": 4,
+      "connections_covered": 3,
+      "connection_precision": 1.0,
+      "edges": [
+        [
+          "eventshare-frontend -> EventShareApplication",
+          "calls",
+          "correct"
+        ],
+        [
+          "EventShareApplication -> eventshare database",
+          "reads",
+          "correct"
+        ],
+        [
+          "eventshare-mobile -> EventShareApplication",
+          "calls",
+          "correct"
+        ]
+      ]
+    },
+    {
+      "run": "main-3",
+      "cost_usd": "0.015854",
+      "output_tokens": 7651,
+      "components_found": 8,
+      "connections_covered": 4,
+      "connection_precision": 0.5714,
+      "edges": [
+        [
+          "Backend API -> Clerk",
+          "depends-on",
+          "correct"
+        ],
+        [
+          "Backend API -> Cloudflare R2",
+          "writes",
+          "correct"
+        ],
+        [
+          "Backend API -> Stripe",
+          "depends-on",
+          "correct"
+        ],
+        [
+          "Backend API -> PostgreSQL",
+          "reads",
+          "correct"
+        ],
+        [
+          "Frontend -> Backend API",
+          "calls",
+          "correct"
+        ],
+        [
+          "Backend API -> Media processing",
+          "publishes",
+          "partly correct: completion marks rows for the in-process scheduler to poll; nothing is published"
+        ],
+        [
+          "Frontend -> Clerk",
+          "depends-on",
+          "correct"
+        ]
+      ]
+    },
+    {
+      "run": "domains-1",
+      "cost_usd": "0.022852",
+      "output_tokens": 8000,
+      "status": "failed: the response reached the 8,000-token output limit and was incomplete; no view was stored"
+    },
+    {
+      "run": "domains-2",
+      "cost_usd": "0.015443",
+      "output_tokens": 7363,
+      "components_found": 6,
+      "connections_covered": 3,
+      "connection_precision": 1.0,
+      "note": "Named only two domains (admin, analytics) as components and drew no edge for them.",
+      "edges": [
+        [
+          "EventShare API -> PostgreSQL",
+          "reads",
+          "correct"
+        ],
+        [
+          "eventshare-frontend -> EventShare API",
+          "calls",
+          "correct"
+        ],
+        [
+          "eventshare-mobile -> EventShare API",
+          "calls",
+          "correct"
+        ]
+      ]
+    },
+    {
+      "run": "domains-3",
+      "cost_usd": "0.022852",
+      "output_tokens": 8000,
+      "status": "failed: same output limit as domains-1"
+    }
   ],
   "hand_review": "Every proposed edge of the four stored views was checked against the source: 16 correct, 1 partly correct, 0 wrong.",
-  "result": "Not met. With the domain map and the per-domain prompt, two of three gpt-5-mini runs ran out of output tokens, and the one that finished named only two of 13 API modules. The #122 engine stayed at 4 to 8 components and 3 to 4 covered connections.",
-  "total_cost_usd_at_profile": "0.105841"
+  "result": "Not met. The domain map with the per-domain prompt makes gpt-5-mini name 2 to 5 of 13 API modules (6 to 9 of 28 expected components, against 4 to 8 on the #122 engine) once the output limit is 16,000 tokens; at 8,000, two of three runs failed. Edges stay correct and mostly fact-supported. The model does not reliably describe the backend at module level.",
+  "total_cost_usd_at_profile": "0.105841",
+  "retry_16k": {
+    "approval": "Owner approved three more domain-engine runs with a 16,000-token output limit on 2026-11-29, within the $2 cap.",
+    "runs": [
+      {
+        "run": "d16k-1",
+        "cost_usd": "0.022003",
+        "output_tokens": 9591,
+        "components_found": 9,
+        "connections_covered": 3,
+        "connection_precision": 0.375,
+        "domains_named": [
+          "event",
+          "admin",
+          "media",
+          "user",
+          "analytics"
+        ],
+        "edges": [
+          [
+            "analytics -> event",
+            "depends-on",
+            "correct: observed constructor dependency (fact-edge)"
+          ],
+          [
+            "EventShare API -> PostgreSQL",
+            "reads",
+            "correct"
+          ],
+          [
+            "admin -> media",
+            "depends-on",
+            "correct: observed constructor dependency (fact-edge)"
+          ],
+          [
+            "admin -> event",
+            "depends-on",
+            "correct: observed constructor dependency (fact-edge)"
+          ],
+          [
+            "eventshare-frontend -> EventShare API",
+            "calls",
+            "correct"
+          ],
+          [
+            "admin -> user",
+            "depends-on",
+            "correct: observed constructor dependency (fact-edge)"
+          ],
+          [
+            "analytics -> media",
+            "depends-on",
+            "correct: observed constructor dependency (fact-edge). Scored contradicted because the expected list records the opposite call (Media and gallery -> Analytics); both exist."
+          ],
+          [
+            "eventshare-mobile -> EventShare API",
+            "calls",
+            "correct"
+          ]
+        ],
+        "note": "Four domain edges are real code dependencies that the expected list does not name, so they score as unexpected."
+      },
+      {
+        "run": "d16k-2",
+        "cost_usd": "0.019226",
+        "output_tokens": 9311,
+        "components_found": 6,
+        "connections_covered": 2,
+        "connection_precision": 1.0,
+        "domains_named": [
+          "admin",
+          "analytics"
+        ],
+        "edges": [
+          [
+            "eventshare-frontend -> EventShareApplication",
+            "calls",
+            "correct"
+          ],
+          [
+            "EventShareApplication -> eventshare database",
+            "reads",
+            "correct"
+          ]
+        ]
+      },
+      {
+        "run": "d16k-3",
+        "cost_usd": "0.015546",
+        "output_tokens": 7471,
+        "components_found": 6,
+        "connections_covered": 4,
+        "connection_precision": 1.0,
+        "domains_named": [
+          "admin",
+          "analytics"
+        ],
+        "edges": [
+          [
+            "eventshare-frontend -> EventShareApplication",
+            "calls",
+            "correct"
+          ],
+          [
+            "EventShareApplication -> eventshare database",
+            "reads",
+            "correct"
+          ],
+          [
+            "analytics -> eventshare database",
+            "reads",
+            "correct"
+          ],
+          [
+            "admin -> eventshare database",
+            "writes",
+            "correct"
+          ]
+        ]
+      }
+    ],
+    "finding": "The 8,000-token limit caused both failures: all three runs completed, using 7,471 to 9,591 output tokens. Domain coverage stays low: 2, 2 and 5 of 13 API modules named, the first two alphabetically in two runs. Every edge is correct (14 of 14), and 10 of 14 are fact-supported.",
+    "total_cost_usd_at_profile": "0.056775"
+  }
 }
