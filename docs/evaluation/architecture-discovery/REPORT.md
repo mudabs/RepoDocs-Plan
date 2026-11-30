@@ -135,7 +135,20 @@ This run uses the #122 engine: context 1.1 with the system-view fact graph and t
 - **Hand review:** 12 of 13 proposed edges are correct and 1 is partly correct (the worker's database use is understated). None is wrong.
 - **Recall is the weakness.** The models propose six or seven coarse components. The expected list names the API's 13 modules, the gateways and monitoring.
 - **Scorer fix.** The matcher broke ties between nested expected components by name. It now prefers the most specific one. gpt-5-mini's scores as run were component P 0.86 / R 0.21 and 0 connections covered; the table shows the corrected scores. No model call was repeated.
-- **Not yet shown:** whether the fact graph helps. No same-model run on the engine without #122 has been made.
+- **Baseline: the same models on the engine without #122.** Owner-approved, same checkout, caps and corrected matcher.
+
+| Model | Engine | Requests | Cost | Components | Connections covered | Connection P | Edges fact-supported | Wrong edges |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| gpt-5-mini | without #122 | 2 | $0.034 | 6 of 28 | 2 of 68 | 0.33 | 0 | 1 |
+| gpt-5-mini | #122 | 1 | $0.021 | 7 of 28 | 5 of 68 | 0.71 | 4 | 0 |
+| gpt-6-sol | without #122 | 2 | $0.068 | 5 of 28 | 4 of 68 | 1.00 | 0 | 0 |
+| gpt-6-sol | #122 | 3 | $0.127 | 6 of 28 | 3 of 68 | 0.50 | 4 | 0 |
+
+  - **gpt-5-mini improved.** It covered more expected connections, dropped a broker publish the code does not do, and cost less.
+  - **gpt-6-sol did not.** It labelled two database links depends-on instead of reads/writes. Every one of its edges was right in substance on both engines.
+  - **What #122 reliably adds:** the edges become checkable against facts.
+  - **What it does not add:** detail. Recall stays low on both engines.
+  - **Limits:** one run per cell, so these differences are within noise. Total spend for the four runs is $0.25 at the capped price profiles.
 
 ## Owner decision required
 
